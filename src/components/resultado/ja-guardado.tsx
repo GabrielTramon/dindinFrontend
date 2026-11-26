@@ -32,7 +32,8 @@ import { Rendimento } from "./pote-linha";
 
   É estoque, não fluxo: fica fora do "Divida o que sobra" (que é o 100% do mês).
   Mora em Perfil.meta.guardados, então toda edição regrava o perfil — e o plano
-  se refaz: o que vai pra meta sai da reserva, e o prazo da meta parte daqui.
+  se refaz: o prazo da meta parte daqui. O resto do guardado fica fora da meta
+  (a reserva é um pote opcional desde 26/11/2026: o plano não junta ela sozinho).
 
   Só aparece pra quem tem meta e algo guardado.
 */
@@ -105,7 +106,7 @@ function ConteudoJaGuardado({ plano, perfil, meta }: { plano: Plano; perfil: Per
     const removido = guardados.find((g) => g.id === id);
     salvar(guardados.filter((g) => g.id !== id));
     setGavetaPote(false);
-    if (removido) setAnuncio(`${removido.nome.trim() || NOME_VAZIO} removido. ${formatBRL(removido.valor)} voltaram pra reserva.`);
+    if (removido) setAnuncio(`${removido.nome.trim() || NOME_VAZIO} removido. ${formatBRL(removido.valor)} voltaram pro que fica fora da meta.`);
   }
 
   const cheio = guardados.length >= MAX_GUARDADOS_NA_META;
@@ -124,8 +125,8 @@ function ConteudoJaGuardado({ plano, perfil, meta }: { plano: Plano; perfil: Per
           </p>
           <p className="mt-0.5 text-sm text-ink-2 tnum">
             {reserva > 0
-              ? `${formatBRL(reserva)} ficam de reserva. Cada pote rende do jeito dele: o prazo da meta já conta com isso.`
-              : "Nada ficou de reserva: o plano junta ela de novo antes de ir pra meta."}
+              ? `${formatBRL(reserva)} ficam fora da meta. Cada pote rende do jeito dele: o prazo da meta já conta com isso.`
+              : "Nada ficou fora da meta. Se quiser uma reserva pra imprevisto, crie o pote Reserva na divisão acima."}
           </p>
 
           <ul className="mt-2 min-w-0 divide-y divide-border/60">
@@ -198,7 +199,7 @@ function ConteudoJaGuardado({ plano, perfil, meta }: { plano: Plano; perfil: Per
         <>
           <p className="mt-2 text-sm text-pretty text-ink-2 tnum">
             Você tem {formatBRL(perfil.guardado)} guardados e nada disso está indo pra {nomeMeta}: a meta começa do zero.
-            {opcoes.excedente > 0 && ` ${formatBRL(opcoes.excedente)} passam da sua reserva e podiam ir pra ela.`}
+            {opcoes.excedente > 0 && ` ${formatBRL(opcoes.excedente)} passam da reserva sugerida e podiam ir pra ela.`}
           </p>
           <button
             ref={botaoMudar}
@@ -302,7 +303,7 @@ function OpcoesDoPoteGuardado({ pote, maximo, nomeMeta, onTrocar, onRemover }: O
           onChange={(v) => onTrocar({ valor: Math.min(Math.max(0, v ?? 0), maximo) })}
         />
         <p className="text-sm text-ink-2 tnum">
-          Até {formatBRL(maximo)}: é o que você tem guardado fora dos outros potes. O que não for pra meta fica de reserva.
+          Até {formatBRL(maximo)}: é o que você tem guardado fora dos outros potes. O que não for pra meta fica fora dela.
         </p>
       </div>
       <div className="border-t pt-4">

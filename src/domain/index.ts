@@ -31,6 +31,9 @@ export {
   beneficiosSemGasto,
   descontoDoValeTransporte,
   nomeDoBeneficio,
+  quemPaga,
+  siglaDoVale,
+  tiposDeVale,
   valorDoBeneficio,
 } from "./beneficios";
 export type { BeneficioCatalogo } from "./beneficios";
@@ -48,6 +51,7 @@ export {
   rotuloMeta,
   GRUPOS_SUGERIDOS,
   ICONE_GRUPO_PADRAO,
+  SLUG_GRUPO_RESERVA,
   SLUG_GRUPO_SISTEMA,
   grupoSugeridoPorSlug,
   gruposSugeridosPara,
@@ -74,6 +78,7 @@ export {
   TIPOS_DIVIDA,
   RITMOS,
   TIPOS_BENEFICIO,
+  PAGOS_COM,
   RENDAS_INFORMADAS,
   METAS_TIPO,
 } from "./schema";
@@ -118,7 +123,9 @@ export {
   NOME_RITMO,
   textosDivisor,
   textosPote,
+  textosReserva,
   textosSimulador,
+  textosVale,
 } from "./resposta";
 export { guardarPor, simularNoTempo, PERIODOS_DA_TABELA, MAX_MESES_SIMULADOS } from "./simulador";
 export {

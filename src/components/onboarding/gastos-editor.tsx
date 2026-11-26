@@ -15,8 +15,13 @@ import {
   GRUPOS_DO_ONBOARDING,
   ICONE_PADRAO,
   MAX_GASTOS_FIXOS,
+  quemPaga,
   ROTULO_GRUPO,
+  siglaDoVale,
   SLUG_OUTRO,
+  textosVale,
+  tiposDeVale,
+  type PagoCom,
 } from "@/domain";
 import { formatBRL } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -91,8 +96,17 @@ export function GastosEditor({ gastos, onChange, legend, describedBy, idErro, er
   const usados = new Set(lista.map((g) => g.categoria).filter((c) => c !== SLUG_OUTRO));
   const total = lista.reduce((acc, g) => acc + (g.valor ?? 0), 0);
   // a mesma conta do motor; linha em branco vale 0
-  const pagoPelosVales = aplicarBeneficios(beneficios, lista).pagaGastos;
+  const { pagaGastos: pagoPelosVales, pagamentos } = aplicarBeneficios(beneficios, lista);
   const semGasto = beneficiosSemGasto(beneficios, lista);
+  // quem tem vale escolhe, em cada gasto, quem paga: o salário ou um dos vales
+  const tipos = tiposDeVale(beneficios);
+  const opcoesPagoCom =
+    tipos.length > 0
+      ? [
+          { valor: "salario" as PagoCom, rotulo: textosVale.salario },
+          ...tipos.map((t) => ({ valor: t as PagoCom, rotulo: siglaDoVale(t, beneficios) })),
+        ]
+      : null;
 
   // Adicionar e remover mexem na lista embaixo do foco. O id aqui recebe o foco no render seguinte.
   const focoPendente = useRef<string | null>(null);
@@ -138,7 +152,7 @@ export function GastosEditor({ gastos, onChange, legend, describedBy, idErro, er
           {semGasto.map((b) => (
             <li key={b.tipo}>
               Seu {b.nome.toLocaleLowerCase("pt-BR")} paga {nomesDosGastos(b.paga ?? [])}: toque no que você tem e diga
-              quanto sai. No plano, o vale paga essa parte.
+              quanto sai, ou marque o vale em qualquer gasto da lista. No plano, o vale paga essa parte.
             </li>
           ))}
         </ul>
@@ -165,6 +179,8 @@ export function GastosEditor({ gastos, onChange, legend, describedBy, idErro, er
                     idErro={idErro}
                     onEdit={(patch) => editar(i, patch)}
                     onRemove={() => remover(i)}
+                    opcoesPagoCom={opcoesPagoCom}
+                    pagoCom={opcoesPagoCom ? quemPaga(gasto, i, beneficios, pagamentos) : undefined}
                   />
                 </m.li>
               ))}
@@ -259,13 +275,17 @@ interface GastoItemProps {
   idErro?: string;
   onEdit: (patch: Partial<GastoRascunho>) => void;
   onRemove: () => void;
+  /** "Salário", "VR", "VT"…; null = a pessoa não tem vale (a escolha nem aparece) */
+  opcoesPagoCom: { valor: PagoCom; rotulo: string }[] | null;
+  /** quem paga este gasto hoje, pela mesma conta do plano (quemPaga) */
+  pagoCom?: PagoCom;
 }
 
 /**
  * Uma linha de gasto. Sem `press` (tem input dentro): transiciona só borda e sombra, e acende ao focar.
  * O campo com erro fica aria-invalid e descrito pela linha de erro; a borda da linha fica em aviso.
  */
-function GastoItem({ id, gasto, invalido, idErro, onEdit, onRemove }: GastoItemProps) {
+function GastoItem({ id, gasto, invalido, idErro, onEdit, onRemove, opcoesPagoCom, pagoCom }: GastoItemProps) {
   const categoria = categoriaPorSlug(gasto.categoria);
   const livre = gasto.categoria === SLUG_OUTRO;
   const nome = livre ? gasto.nome?.trim() || "esse gasto" : (categoria?.nome ?? "Gasto");
@@ -273,7 +293,8 @@ function GastoItem({ id, gasto, invalido, idErro, onEdit, onRemove }: GastoItemP
   const valorInvalido = invalido === "valor";
 
   return (
-    <div className="glow-card flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-1 transition-[border-color,box-shadow] duration-(--duration-base) ease-out-expo focus-within:border-ring focus-within:shadow-glow has-aria-invalid:border-warn motion-reduce:transition-none">
+    <div className="glow-card min-w-0 rounded-xl border border-border bg-card px-3 py-1 transition-[border-color,box-shadow] duration-(--duration-base) ease-out-expo focus-within:border-ring focus-within:shadow-glow has-aria-invalid:border-warn motion-reduce:transition-none">
+    <div className="flex min-w-0 items-center gap-3">
       <IconeCategoria icone={categoria?.icone ?? ICONE_PADRAO} className="text-primary" />
 
       {livre ? (
@@ -314,6 +335,40 @@ function GastoItem({ id, gasto, invalido, idErro, onEdit, onRemove }: GastoItemP
       />
 
       <IconButton label={`Remover ${nome}`} icon={X} onClick={onRemove} />
+    </div>
+      {opcoesPagoCom && (
+        // quem paga: radio nativo em pílula (setas trocam, um só Tab); grava pagoCom no gasto
+        <div
+          role="radiogroup"
+          aria-label={textosVale.grupo(nome)}
+          className="flex min-w-0 flex-wrap items-center gap-1.5 border-t border-border/60 py-2 pl-8"
+        >
+          <span aria-hidden="true" className="mr-1 text-xs font-bold text-ink-2">
+            {textosVale.pagoCom}
+          </span>
+          {opcoesPagoCom.map((o) => (
+            <label
+              key={o.valor}
+              className={cn(
+                "press inline-flex h-11 min-w-14 cursor-pointer items-center justify-center rounded-full px-3 text-sm font-bold select-none",
+                "bg-muted/80 text-ink-2 ring-1 ring-border/60 hover:bg-accent hover:text-foreground",
+                "has-checked:bg-primary has-checked:text-primary-foreground has-checked:ring-primary",
+                "has-focus-visible:ring-3 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card",
+              )}
+            >
+              <input
+                type="radio"
+                name={`gasto-${id}-pago-com`}
+                value={o.valor}
+                checked={pagoCom === o.valor}
+                onChange={() => onEdit({ pagoCom: o.valor })}
+                className="sr-only"
+              />
+              {o.rotulo}
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, ShieldCheck } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ctaClasses } from "@/components/layout/cta-link";
@@ -9,6 +9,7 @@ import { ITEM } from "@/components/motion/springs";
 import { SegmentBar } from "@/components/ui/segment-bar";
 import { useToast } from "@/components/ui/toast";
 import {
+  grupoSugeridoPorSlug,
   gruposSugeridosPara,
   pctDe,
   pctDoGuardar,
@@ -17,7 +18,9 @@ import {
   respostaDoPlano,
   RITMO_PADRAO,
   rotuloMeta,
+  SLUG_GRUPO_RESERVA,
   textosDivisor,
+  textosReserva,
   valorDePctNoTeto,
   type Grupo,
   type GrupoSugerido,
@@ -176,6 +179,12 @@ export function Divisor({ plano, perfil, uso, ritmo }: DivisorProps) {
 
   const sugestoes = gruposSugeridosPara(perfil.tipoRenda).filter((s) => s.slug !== "eu_mesmo");
   const nomesUsados = new Set(grupos.map((g) => g.nome.trim().toLowerCase()));
+  // o convite da reserva some quando ela já tem pote, ou quando não cabe mais pote
+  const poteReserva = grupoSugeridoPorSlug(SLUG_GRUPO_RESERVA);
+  const sugestaoReserva =
+    poteReserva && plano.reservaSugerida.alvo > 0 && !cheio && !nomesUsados.has(poteReserva.nome.toLowerCase())
+      ? poteReserva
+      : null;
   // o pote novo nasce com 10% da sobra, sem passar do que está no "Pra você"
   const valorInicial = valorDoPoteNovo(limites.livre, base);
   const pctInicial = pctDe(valorInicial, base);
@@ -407,6 +416,41 @@ export function Divisor({ plano, perfil, uso, ritmo }: DivisorProps) {
         Novo pote
       </button>
       {cheio && <p className="mt-2 text-sm text-muted-foreground">{textosDivisor.limitePotes}</p>}
+
+      {/* a reserva de emergência é opcional (saiu do caminho em 26/11/2026): o convite pro pote, em um toque */}
+      {sugestaoReserva && (
+        <div className="enter-up mt-4 flex min-w-0 gap-3 rounded-2xl border border-dashed border-primary/30 bg-accent/40 p-4">
+          <span
+            aria-hidden="true"
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary ring-1 ring-primary/15"
+          >
+            <ShieldCheck className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-x-2 font-bold">
+              {textosReserva.titulo}
+              <span className="rounded-full bg-card px-2 py-0.5 text-xs font-bold text-ink-2 ring-1 ring-border/70">
+                {textosReserva.opcional}
+              </span>
+            </p>
+            <p className="mt-1 text-sm text-pretty text-ink-2 tnum">
+              {textosReserva.quanto(plano.reservaSugerida.alvo, plano.reservaSugerida.multiplicador)}{" "}
+              {textosReserva.foraDaMeta(plano.reservaSugerida.foraDaMeta, plano.reservaSugerida.coberta)}
+            </p>
+            <p className="mt-0.5 text-sm text-ink-2">{textosReserva.naoAtrasa}</p>
+            {!plano.reservaSugerida.coberta && (
+              <button
+                type="button"
+                onClick={() => criar(sugestaoReserva)}
+                className={cn(ctaClasses("secondary", "md"), "mt-3")}
+              >
+                <Plus aria-hidden="true" className="size-4" />
+                {textosReserva.criar}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <p aria-live="polite" className="sr-only">
         {anuncio}

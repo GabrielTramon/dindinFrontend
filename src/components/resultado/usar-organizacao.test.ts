@@ -286,8 +286,8 @@ describe("'Ajustar proporcionalmente' de dado antigo que passa da sobra", () => 
   it("reparte a sobra inteira na proporção dos potes", () => {
     const plano = gerarPlano(perfilA);
     const base = plano.resumo.excedente;
-    // dado antigo: Guardar do plano + um pote de 50% por cima
-    const grupos = [montarSistema({ grupos: [] }, plano.aporte, false), pote("namoro", base * 0.5)];
+    // dado antigo: Guardar do plano (40%) + um pote de 80% por cima
+    const grupos = [montarSistema({ grupos: [] }, plano.aporte, false), pote("namoro", base * 0.8)];
     const antes = limitesDoDivisor(plano, grupos);
     expect(antes.passou).toBe(true);
 

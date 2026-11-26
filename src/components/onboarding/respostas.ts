@@ -7,6 +7,7 @@ import {
   MORADIAS,
   NOME_GUARDADO_PADRAO,
   MORADIAS_SEM_CUSTO,
+  PAGOS_COM,
   RENDAS_INFORMADAS,
   MAX_BENEFICIOS,
   RITMOS,
@@ -20,6 +21,7 @@ import {
   type GuardadoNaMeta,
   type Holerite,
   type Moradia,
+  type PagoCom,
   type PerfilInput,
   type TipoBeneficio,
   type TipoDivida,
@@ -44,6 +46,8 @@ export interface GastoRascunho {
   categoria: string;
   nome?: string;
   valor?: number;
+  /** quem paga (o salário ou um vale); ausente = automático */
+  pagoCom?: PagoCom;
 }
 
 /** Um vale ainda sendo preenchido: o valor (e o nome, no "outro") podem faltar. */
@@ -92,7 +96,10 @@ function gastosDe(v: unknown): GastoRascunho[] | undefined {
       const g = typeof item === "object" && item !== null ? (item as Record<string, unknown>) : {};
       const categoria = entre(SLUGS_CATEGORIA, g.categoria);
       const nome = typeof g.nome === "string" ? g.nome.slice(0, 40) : undefined;
-      return categoria === undefined ? null : { categoria, nome, valor: numero(g.valor) };
+      const pagoCom = entre(PAGOS_COM, g.pagoCom);
+      return categoria === undefined
+        ? null
+        : { categoria, nome, valor: numero(g.valor), ...(pagoCom !== undefined ? { pagoCom } : {}) };
     })
     // categoria desconhecida: catálogo mudou desde que a pessoa respondeu — a linha some
     .filter((g): g is GastoRascunho => g !== null);

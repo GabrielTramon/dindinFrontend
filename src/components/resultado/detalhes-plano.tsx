@@ -20,6 +20,7 @@ import {
   type Resposta,
 } from "@/domain";
 import { textos } from "@/domain/textos";
+import { textosReserva } from "@/domain";
 import { formatBRL, formatMeses, formatPct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BarraProgresso } from "./barra-progresso";
@@ -148,24 +149,23 @@ export function DetalhesPlano({ plano, resposta, grupos, metaNoCaminho, ativo = 
         <OrdemDoPlano degrau={plano.degrau} modoCorte={plano.modoCorte} />
       </Secao>
 
-      <Secao id="reserva" titulo="Fôlego e reserva">
-        <div className="space-y-5">
+      {/* a reserva é sugestão (pote opcional), não passo do plano: aqui só o quanto seria bom ter */}
+      {plano.reservaSugerida.alvo > 0 && (
+        <Secao id="reserva" titulo={`${textosReserva.titulo} (${textosReserva.opcional})`}>
           <Progresso
-            nome="Fôlego mínimo"
-            atual={plano.folego.atual}
-            alvo={plano.folego.alvo}
-            situacao={plano.folego.ok ? "Completo" : `Faltam ${formatBRL(plano.folego.falta)}`}
-            ok={plano.folego.ok}
+            nome={textosReserva.barra(plano.reservaSugerida.multiplicador)}
+            atual={Math.min(plano.reservaSugerida.foraDaMeta, plano.reservaSugerida.alvo)}
+            alvo={plano.reservaSugerida.alvo}
+            situacao={textosReserva.situacao(
+              plano.reservaSugerida.alvo,
+              plano.reservaSugerida.foraDaMeta,
+              plano.reservaSugerida.coberta,
+            )}
+            ok={plano.reservaSugerida.coberta}
           />
-          <Progresso
-            nome={`Reserva de emergência · ${plano.reserva.multiplicador} meses dos seus custos`}
-            atual={plano.reserva.atual}
-            alvo={plano.reserva.alvo}
-            situacao={situacaoReserva(plano)}
-            ok={plano.reserva.ok}
-          />
-        </div>
-      </Secao>
+          <p className="mt-3 text-sm text-ink-2">{textosReserva.naoAtrasa}</p>
+        </Secao>
+      )}
 
       {temDividas && (
         <Secao id="dividas" titulo="Dívidas">
@@ -288,12 +288,13 @@ function Alocacoes({ plano, total }: { plano: Plano; total: number }) {
   );
 }
 
-const DEGRAUS: Degrau[] = [0, 1, 2, 3, 4];
+/** a cascata de hoje: fôlego (0) e reserva (2) saíram em 26/11/2026 */
+const DEGRAUS: Degrau[] = [1, 3, 4];
 
 function OrdemDoPlano({ degrau, modoCorte }: { degrau: Degrau; modoCorte: boolean }) {
   return (
     <ol className="space-y-2">
-      {DEGRAUS.map((d) => {
+      {DEGRAUS.map((d, i) => {
         const feito = !modoCorte && d < degrau;
         const atual = !modoCorte && d === degrau;
         return (
@@ -304,7 +305,7 @@ function OrdemDoPlano({ degrau, modoCorte }: { degrau: Degrau; modoCorte: boolea
           >
             <span aria-hidden="true" className="flex size-4 items-center justify-center">
               {feito ? (
-                <CheckDraw className="size-4 text-primary" delay={d * 110} />
+                <CheckDraw className="size-4 text-primary" delay={i * 110} />
               ) : (
                 <span
                   className={cn(
@@ -315,20 +316,13 @@ function OrdemDoPlano({ degrau, modoCorte }: { degrau: Degrau; modoCorte: boolea
               )}
             </span>
             {feito && <span className="sr-only">Resolvido:</span>}
-            <span className="w-5 text-xs text-muted-foreground tnum">0{d}</span>
+            <span className="w-5 text-xs text-muted-foreground tnum">0{i + 1}</span>
             <span>{ROTULO_DEGRAU[d]}</span>
           </li>
         );
       })}
     </ol>
   );
-}
-
-function situacaoReserva(plano: Plano): string {
-  const m = plano.reserva.mesesParaCompletar;
-  if (plano.reserva.ok || m === 0) return "Completa";
-  if (m === null) return "Entra depois das prioridades de cima";
-  return `Nesse ritmo, completa em ${formatMeses(m)}`;
 }
 
 function Progresso({

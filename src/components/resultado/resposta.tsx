@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Flag, TrendingUp } from "lucide-react";
+import { CircleCheck, Flag, Ticket, TrendingUp } from "lucide-react";
 import { IconeCategoria } from "@/components/categorias/icone-categoria";
 import { ctaClasses } from "@/components/layout/cta-link";
 import { CountUp } from "@/components/motion/count-up";
@@ -79,6 +79,12 @@ export function Resposta({ resposta, onEscolherRitmo, mostrarAlvo = true, marcos
         </dd>
         <dd className="mt-1.5 text-sm font-bold text-foreground tnum">{resposta.pctTexto}</dd>
         <dd className="mt-0.5 text-sm text-ink-2 tnum">{resposta.fecho}</dd>
+        {resposta.vale && (
+          <dd className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent/70 px-3 py-1 text-sm font-bold text-primary ring-1 ring-primary/15 tnum">
+            <Ticket aria-hidden="true" className="size-4 shrink-0" />
+            {resposta.vale}
+          </dd>
+        )}
       </dl>
 
       <div className={ZONA}>

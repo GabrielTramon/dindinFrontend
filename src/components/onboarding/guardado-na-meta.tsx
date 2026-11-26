@@ -19,8 +19,9 @@ import { OptionCards } from "./option-cards";
 
   As escolhas saem dos números dela: "só o que passa da reserva" é a
   recomendada (a reserva de emergência fica onde está); "tudo" e "outro valor"
-  são livres, com o aviso honesto de que a reserva volta a faltar e o plano
-  junta ela de novo antes da meta. Nada trava.
+  são livres, com o aviso honesto do que fica de fora pra imprevisto. Nada
+  trava, e o plano não junta a reserva sozinho (desde 26/11/2026 ela é um pote
+  opcional): quem quiser, monta no pote Reserva.
 
   Serve ao onboarding (passo da meta) e à gaveta da tela do plano: recebe os
   potes e devolve os potes (`guardados`), sempre com a mesma forma.
@@ -94,8 +95,8 @@ export function GuardadoNaMetaPergunta({
       titulo: `Tudo: ${formatBRL(guardado)}`,
       descricao:
         excedente > 0
-          ? `A reserva volta a faltar: o plano junta ${formatBRL(reserva)} de novo antes de ir pra meta.`
-          : `Hoje isso é a sua reserva (${formatBRL(reserva)}): o plano junta ela de novo antes de ir pra meta.`,
+          ? `Não sobra nada pra imprevisto. Se quiser uma reserva, você monta no pote Reserva do plano.`
+          : `Hoje isso é o que seria a sua reserva (${formatBRL(reserva)}). Se quiser, você monta ela no pote Reserva do plano.`,
     },
     { value: "outro" as const, titulo: "Outro valor", descricao: "Você escolhe quanto." },
   ];
@@ -136,7 +137,7 @@ export function GuardadoNaMetaPergunta({
 
       {tiraDaReserva > 0 && escolha !== "tudo" && (
         <p id={idAviso} className="text-sm text-ink-2 tnum">
-          {formatBRL(tiraDaReserva)} disso sai da reserva: o plano completa ela antes de ir pra meta.
+          {formatBRL(tiraDaReserva)} disso sai do que seria a sua reserva. Se quiser, monte ela no pote Reserva do plano.
         </p>
       )}
 
