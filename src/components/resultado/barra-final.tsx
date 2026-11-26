@@ -1,17 +1,19 @@
 "use client";
 
+import { RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { BotaoPdf } from "@/components/conta/botao-pdf";
 import { CtaLink, ctaClasses } from "@/components/layout/cta-link";
-import { NotaLegal } from "@/components/ui/nota-legal";
 import type { DadosDoPlanoPdf } from "@/lib/pdf";
 import { removeKey, STORAGE_KEYS } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 import { abrirDetalhes } from "./detalhes-plano";
 
 /*
-  O fim da leitura: levar (PDF) e ajustar. O aviso educacional fica numa linha
-  curta e visível; o texto integral mora nos detalhes ("Entenda").
+  O fim da leitura, num bloco só: levar (PDF) e ajustar. O aviso educacional
+  fica numa linha curta e visível; o texto integral mora nos detalhes
+  ("Entenda").
 
   "Ajustar respostas" apaga o rascunho antes de navegar: o onboarding reabre a
   partir do perfil salvo, não de um rascunho velho. "Começar do zero" pede
@@ -42,56 +44,63 @@ export function BarraFinal({ entradaPdf }: BarraFinalProps) {
   }
 
   return (
-    <section aria-label="Levar e ajustar" className="space-y-5">
+    <section aria-label="Levar e ajustar" className="rounded-3xl border border-border/70 bg-card/60 p-4 sm:p-5">
       <div className="[&>*]:w-full sm:[&>*]:w-auto">
         <BotaoPdf entrada={entradaPdf} />
       </div>
 
-      {confirmando ? (
-        <div role="group" aria-labelledby="confirmar-zero" className="enter-up space-y-3">
-          <p id="confirmar-zero" className="font-bold">
-            Apagar respostas e potes deste navegador?
-          </p>
+      <div className="mt-4 border-t border-border/60 pt-4">
+        {confirmando ? (
+          <div role="group" aria-labelledby="confirmar-zero" className="enter-up space-y-3">
+            <p id="confirmar-zero" className="font-bold">
+              Apagar respostas e potes deste navegador?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" autoFocus className={ctaClasses("primary")} onClick={comecarDoZero}>
+                Apagar tudo
+              </button>
+              <button type="button" className={ctaClasses("ghost")} onClick={cancelar}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        ) : (
           <div className="flex flex-wrap gap-2">
-            <button type="button" autoFocus className={ctaClasses("primary")} onClick={comecarDoZero}>
-              Apagar tudo
-            </button>
-            <button type="button" className={ctaClasses("ghost")} onClick={cancelar}>
-              Cancelar
+            <CtaLink
+              href="/plano?p=1"
+              variant="secondary"
+              transitionTypes={["nav-back"]}
+              onClick={() => removeKey(STORAGE_KEYS.rascunho)}
+            >
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              Ajustar respostas
+            </CtaLink>
+            <button
+              ref={comecarRef}
+              type="button"
+              className={cn(ctaClasses("ghost"), "group/zero")}
+              onClick={() => setConfirmando(true)}
+            >
+              <RotateCcw
+                aria-hidden="true"
+                className="size-4 transition-[rotate] duration-(--duration-enter) ease-spring group-hover/zero:-rotate-90 motion-reduce:transition-none"
+              />
+              Começar do zero
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <CtaLink
-            href="/plano?p=1"
-            variant="secondary"
-            transitionTypes={["nav-back"]}
-            onClick={() => removeKey(STORAGE_KEYS.rascunho)}
-          >
-            Ajustar respostas
-          </CtaLink>
-          <button
-            ref={comecarRef}
-            type="button"
-            className={ctaClasses("ghost")}
-            onClick={() => setConfirmando(true)}
-          >
-            Começar do zero
-          </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      <NotaLegal>
+      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
         Plano educacional, feito com as suas respostas. Não é recomendação de investimento (Resolução CVM 19).{" "}
         <button
           type="button"
-          className="font-bold text-ink-2 underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="rounded-sm font-bold text-ink-2 underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
           onClick={() => abrirDetalhes("aviso")}
         >
           Entenda
         </button>
-      </NotaLegal>
+      </p>
     </section>
   );
 }

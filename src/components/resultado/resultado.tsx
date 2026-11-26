@@ -12,12 +12,11 @@ import {
 } from "@/domain";
 import type { DadosDoPlanoPdf } from "@/lib/pdf";
 import { readJSON, STORAGE_KEYS, subscribeStorage } from "@/lib/storage";
+import { AbasDoPlano, type AbaDoPlano } from "./abas-do-plano";
 import { BarraFinal } from "./barra-final";
-import { Caminho } from "./caminho";
 import { DetalhesPlano } from "./detalhes-plano";
 import { Divisor } from "./divisor";
 import { JaGuardado } from "./ja-guardado";
-import { MetaCard } from "./meta-card";
 import { EstadoVazio } from "./estado-vazio";
 import { Resposta, RespostaDeCorte } from "./resposta";
 import { SimuladorTempo } from "./simulador-tempo";
@@ -64,8 +63,10 @@ function usePerfilSalvo(): Leitura {
 }
 
 /*
-  Uma coluna no celular (max-w-xl). Em lg, duas: à esquerda a resposta e o
-  caminho, presos no topo enquanto a direita (divisor, detalhes, saídas) rola.
+  Uma coluna no celular (max-w-xl): o cartão da resposta, as abas (Dividir ·
+  Simular · Detalhes) e o bloco final (PDF e ajustes). Em lg, duas: à esquerda
+  o cartão, preso no topo (só em tela alta, pra ele nunca ficar cortado),
+  enquanto a direita rola.
 */
 export function Resultado() {
   const { carregando, perfil } = usePerfilSalvo();
@@ -78,9 +79,9 @@ export function Resultado() {
 }
 
 const COLUNAS =
-  "space-y-10 sm:space-y-16 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-14 lg:space-y-0";
-const ESQUERDA = "space-y-10 lg:sticky lg:top-24";
-const DIREITA = "space-y-10 sm:space-y-14";
+  "space-y-8 sm:space-y-10 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-12 lg:space-y-0";
+const ESQUERDA = "lg:tall:sticky lg:tall:top-24";
+const DIREITA = "min-w-0 space-y-8 sm:space-y-10";
 
 function PlanoCompleto({ perfil }: { perfil: Perfil }) {
   // "hoje" congela na montagem: o mês do cartão e o dos marcos saem da mesma data
@@ -134,52 +135,76 @@ function PlanoCompleto({ perfil }: { perfil: Perfil }) {
     [perfil, plano, grupos, uso.organizacao, hoje],
   );
 
+  // a aba aberta; "Por quê?" e os outros atalhos pros detalhes trocam pra "detalhes"
+  const [aba, setAba] = useState<AbaDoPlano>("dividir");
+  const comAbas = resposta.modo === "plano";
+
+  const detalhes = (
+    <DetalhesPlano
+      plano={plano}
+      resposta={resposta}
+      grupos={grupos}
+      metaNoCaminho={caminho.meta}
+      ativo={!comAbas || aba === "detalhes"}
+      onPedirAba={() => setAba("detalhes")}
+    />
+  );
+
   return (
     <div className={COLUNAS}>
       <div className={ESQUERDA}>
         <div className="enter-up" style={staggerStyle(0)}>
           {resposta.modo === "plano" ? (
-            <Resposta resposta={resposta} onEscolherRitmo={ritmo.escolher} mostrarAlvo={!(cartaoMeta && plano.degrau === 4)} />
+            <Resposta
+              resposta={resposta}
+              onEscolherRitmo={ritmo.escolher}
+              // no degrau 4 o alvo do passo é a própria meta, que a barra dela já mostra
+              mostrarAlvo={!(cartaoMeta && plano.degrau === 4)}
+              marcos={marcos}
+              meta={cartaoMeta}
+            />
           ) : (
             <RespostaDeCorte resposta={resposta} />
           )}
         </div>
-        {cartaoMeta && resposta.modo === "plano" && (
-          <div className="enter-up" style={staggerStyle(1)}>
-            <MetaCard cartao={cartaoMeta} />
-          </div>
-        )}
-        {marcos.length >= 2 && (
-          <div className="enter-up" style={staggerStyle(1)}>
-            <Caminho marcos={marcos} />
-          </div>
-        )}
       </div>
 
       <div className={DIREITA}>
-        <div className="enter-up" style={staggerStyle(2)}>
+        <div className="enter-up" style={staggerStyle(1)}>
           {resposta.modo === "plano" ? (
-            <Divisor plano={plano} perfil={perfil} uso={uso} ritmo={ritmo} />
+            <AbasDoPlano
+              aba={aba}
+              onAba={setAba}
+              paineis={{
+                dividir: (
+                  <div className="space-y-8">
+                    <Divisor plano={plano} perfil={perfil} uso={uso} ritmo={ritmo} />
+                    {perfil.meta && perfil.guardado > 0 && (
+                      <div className="border-t border-border/60 pt-8">
+                        <JaGuardado plano={plano} perfil={perfil} />
+                      </div>
+                    )}
+                  </div>
+                ),
+                simular: (
+                  <SimuladorTempo
+                    plano={plano}
+                    valorDoPlano={resposta.valorMes}
+                    taxaDoGuardar={grupos.find((g) => g.doSistema)?.rendimentoMensal}
+                  />
+                ),
+                detalhes,
+              }}
+            />
           ) : (
-            <p className="text-sm text-ink-2">{resposta.semDivisor}</p>
+            <div className="space-y-4">
+              <p className="text-sm text-ink-2">{resposta.semDivisor}</p>
+              <h2 className="pt-2 text-lg font-extrabold tracking-tight">Detalhes do plano</h2>
+              {detalhes}
+            </div>
           )}
         </div>
-        {resposta.modo === "plano" && perfil.meta && perfil.guardado > 0 && (
-          <div className="enter-up" style={staggerStyle(3)}>
-            <JaGuardado plano={plano} perfil={perfil} />
-          </div>
-        )}
-        {resposta.modo === "plano" && (
-          <div className="enter-up" style={staggerStyle(3)}>
-            <SimuladorTempo
-              plano={plano}
-              valorDoPlano={resposta.valorMes}
-              taxaDoGuardar={grupos.find((g) => g.doSistema)?.rendimentoMensal}
-            />
-          </div>
-        )}
-        <div className="enter-up space-y-10 sm:space-y-12" style={staggerStyle(3)}>
-          <DetalhesPlano plano={plano} resposta={resposta} grupos={grupos} metaNoCaminho={caminho.meta} />
+        <div className="enter-up" style={staggerStyle(2)}>
           <BarraFinal entradaPdf={entradaPdf} />
         </div>
       </div>

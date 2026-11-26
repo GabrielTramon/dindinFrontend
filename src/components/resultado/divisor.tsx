@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ctaClasses } from "@/components/layout/cta-link";
+import { CountUp } from "@/components/motion/count-up";
 import { ITEM } from "@/components/motion/springs";
 import { SegmentBar } from "@/components/ui/segment-bar";
 import { useToast } from "@/components/ui/toast";
@@ -301,13 +302,24 @@ export function Divisor({ plano, perfil, uso, ritmo }: DivisorProps) {
 
   return (
     <section aria-labelledby="divisor-titulo" className="min-w-0">
-      <h2 id="divisor-titulo" className="eyebrow">
+      <h2 id="divisor-titulo" className="text-lg font-extrabold tracking-tight">
         {textosDivisor.titulo}
       </h2>
-      <p className="mt-2 font-bold text-pretty tnum">
+      {/* a sobra em destaque e, embaixo, de onde ela vem; quem lê a tela ouve a equação inteira */}
+      <p className="sr-only">
         {textosDivisor.equacao(plano.resumo.renda, plano.resumo.custoTotal, base, plano.resumo.beneficios)}
       </p>
-      <p className="mt-1 text-sm text-ink-2">{textosDivisor.ajuda}</p>
+      <div aria-hidden="true">
+        <p className="mt-1 flex flex-wrap items-baseline gap-x-2 tnum">
+          <span className="text-3xl font-extrabold tracking-tight">
+            <CountUp value={base} />
+          </span>
+          <span className="font-bold text-ink-2">{textosDivisor.praDividir}</span>
+        </p>
+        <p className="mt-0.5 text-sm text-ink-2 tnum">
+          {textosDivisor.deOnde(plano.resumo.renda, plano.resumo.custoTotal, plano.resumo.beneficios)}
+        </p>
+      </div>
 
       {limites.passou && (
         <div className="enter-up mt-4 flex min-w-0 flex-wrap items-center gap-3 rounded-xl bg-warn-soft p-3">
@@ -323,14 +335,14 @@ export function Divisor({ plano, perfil, uso, ritmo }: DivisorProps) {
         enter
         label={rotuloBarra}
         className={cn(
-          "mt-5 h-3 transition-[box-shadow] duration-(--duration-base) motion-reduce:transition-none",
+          "mt-4 h-3.5 transition-[box-shadow] duration-(--duration-base) motion-reduce:transition-none",
           limites.passou && "ring-2 ring-warn",
         )}
         segments={grupos.map((g, i) => ({ value: g.valor, className: corDoPote(g, i) }))}
         rest={{ value: livre, className: COR_PRA_VOCE }}
       />
 
-      <ul className="mt-2 min-w-0 divide-y divide-border">
+      <ul className="mt-2 min-w-0 divide-y divide-border/60">
         <AnimatePresence initial={false}>
           {grupos.map((grupo, i) => (
             // layout="position": só a posição anima quando um vizinho entra ou sai
@@ -386,9 +398,12 @@ export function Divisor({ plano, perfil, uso, ritmo }: DivisorProps) {
           setCriando(true);
         }}
         disabled={cheio}
-        className="press mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border-strong text-sm font-bold text-ink-2 outline-none hover:border-primary hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50"
+        className="press group/novo mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-border-strong text-sm font-bold text-ink-2 outline-none hover:border-primary hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50"
       >
-        <Plus aria-hidden="true" className="size-4" />
+        <Plus
+          aria-hidden="true"
+          className="size-4 transition-[rotate] duration-(--duration-enter) ease-spring group-hover/novo:rotate-90 motion-reduce:transition-none"
+        />
         Novo pote
       </button>
       {cheio && <p className="mt-2 text-sm text-muted-foreground">{textosDivisor.limitePotes}</p>}

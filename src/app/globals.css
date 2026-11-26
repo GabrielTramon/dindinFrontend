@@ -9,6 +9,9 @@
 */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* tela alta o bastante pra um painel preso no topo (sticky) caber inteiro: o cartão do plano */
+@custom-variant tall (@media (min-height: 54rem));
+
 /*
   Tokens de marca do dindin.
   Esmeralda do logo como primária, papel quente como fundo no claro; verde-quase-
@@ -841,6 +844,106 @@
 /* header ancorado nas transições de rota; neutralizado durante o círculo do tema */
 @utility vt-header {
   view-transition-name: site-header;
+}
+
+/* ---------- tela do plano ---------- */
+
+/*
+  O cartão da resposta: card claro com uma luz esmeralda no canto de cima e outra,
+  mais fraca, no de baixo. Mais leve que o bloco verde de antes: a cor fica no
+  número, não no fundo. A luz "respira" devagar só com hover e sem reduced-motion.
+*/
+@utility surface-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-color: var(--card);
+  box-shadow: var(--elev-card), inset 0 1px 0 color-mix(in oklch, var(--card) 60%, transparent);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -10%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(48% 42% at 8% 4%, var(--mesh-1), transparent 72%),
+      radial-gradient(40% 40% at 100% 100%, var(--mesh-3), transparent 72%);
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &::before {
+      animation: mesh-drift 18s ease-in-out infinite alternate;
+    }
+  }
+}
+
+/*
+  O fio que liga um passo do caminho ao próximo: ocupa o resto da coluna do
+  marcador (flex-1), então estica até o passo seguinte, qualquer que seja a
+  altura do texto. Se desenha de cima pra baixo, um depois do outro (--i). A
+  cor vem de --fio: cheio no que já foi, tracejado no que ainda vem.
+*/
+@utility jornada-fio {
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--fio, repeating-linear-gradient(to bottom, var(--border-strong) 0 3px, transparent 3px 7px));
+  transform-origin: top center;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: grow-y var(--duration-slow) var(--ease-out-expo) calc(var(--i, 0) * 140ms + 240ms) both;
+  }
+}
+
+/* o "você está aqui": um anel que se abre e some, devagar, atrás do ponto do passo de agora */
+@keyframes ping-soft {
+  0% { scale: 1; opacity: 0.45; }
+  70%, 100% { scale: 2.6; opacity: 0; }
+}
+@utility marcador-pulso {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background: var(--primary);
+    opacity: 0;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      animation: ping-soft 2.8s var(--ease-out-quint) 900ms infinite;
+    }
+  }
+}
+
+/*
+  Painel das abas do plano (Base UI Tabs). Os painéis dividem a mesma célula da
+  grade, então o que sai e o que entra se cruzam; o que entra vem do lado da aba
+  escolhida (data-activation-direction). Em reduced-motion só troca.
+*/
+@utility painel-aba {
+  grid-area: 1 / 1;
+  min-width: 0;
+  outline: none;
+  &[hidden] {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 200ms var(--ease-out-quint),
+      translate 460ms var(--ease-out-expo);
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+    &[data-starting-style][data-activation-direction="right"],
+    &[data-ending-style][data-activation-direction="left"] {
+      translate: 28px 0;
+    }
+    &[data-starting-style][data-activation-direction="left"],
+    &[data-ending-style][data-activation-direction="right"] {
+      translate: -28px 0;
+    }
+  }
 }
 
 /* ---------- view transitions ---------- */

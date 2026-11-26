@@ -40,7 +40,7 @@ export function RitmoSegmentado({ resposta, onEscolher, className }: RitmoSegmen
         onValueChange={(valor) => {
           if (valor) onEscolher(valor);
         }}
-        className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-background/70 p-1"
+        className="mt-2.5 grid grid-cols-3 gap-1 rounded-2xl bg-muted/80 p-1 ring-1 ring-border/50"
       >
         {resposta.segmentos.map((s) => {
           const marcado = resposta.ritmoMarcado === s.ritmo;
@@ -53,7 +53,7 @@ export function RitmoSegmentado({ resposta, onEscolher, className }: RitmoSegmen
               className={cn(
                 "relative isolate flex h-14 min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl leading-tight outline-none select-none",
                 "text-ink-2 transition-colors duration-(--duration-base) hover:text-foreground",
-                "focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-accent",
+                "focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-muted",
                 marcado && "text-foreground",
               )}
             >
@@ -62,7 +62,7 @@ export function RitmoSegmentado({ resposta, onEscolher, className }: RitmoSegmen
                   layoutId="ritmo-pilula"
                   aria-hidden="true"
                   transition={SPRING_SNAPPY}
-                  className="absolute inset-0 -z-10 rounded-xl bg-card shadow-card ring-1 ring-border/60 dark:bg-primary/15 dark:ring-primary/30"
+                  className="absolute inset-0 -z-10 rounded-xl bg-card shadow-card ring-1 ring-primary/20 dark:bg-primary/15 dark:ring-primary/30"
                 />
               )}
               <span className="truncate text-sm font-bold">{s.nome}</span>

@@ -10,7 +10,7 @@ import { staggerStyle } from "@/components/motion/stagger";
 export function EstadoVazio() {
   return (
     <div className="mx-auto max-w-xl">
-      <section aria-labelledby="vazio-titulo" className="mesh-panel rounded-3xl bg-accent p-6 sm:p-10">
+      <section aria-labelledby="vazio-titulo" className="surface-hero rounded-3xl border border-border/70 p-6 sm:p-10">
         <p className="eyebrow rise-in">Seu plano</p>
         <h1
           id="vazio-titulo"

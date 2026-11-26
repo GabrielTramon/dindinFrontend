@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { IconeCategoria } from "@/components/categorias/icone-categoria";
 import { CheckDraw } from "@/components/ui/drawn-icon";
 import {
@@ -26,13 +26,14 @@ import { BarraProgresso } from "./barra-progresso";
 import { ListaNumerada } from "./lista-numerada";
 
 /*
-  "Ver detalhes do plano": UM <details> recolhido que guarda tudo o que o plano
-  sabe e não precisa estar na dobra. Nada do plano some do produto — só sai da
-  frente. Por dentro são seções planas (h3 eyebrow + conteúdo, separadas por
-  hairline), sem card, sem sombra.
+  A aba "Detalhes": tudo o que o plano sabe e não precisa estar na frente.
+  Nada do plano some do produto — só sai da frente. Cada assunto é um item
+  que abre e fecha (details com altura animada), fechados de saída: a aba
+  mostra só a lista de títulos.
 
-  Quem está fora abre numa seção com `abrirDetalhes("dividas")`: o details abre,
-  a página rola até a seção e o foco vai pro h3 dela (tabIndex -1).
+  Quem está fora abre num assunto com `abrirDetalhes("dividas")`: é um evento
+  da janela. A aba pede pra ficar ativa (`onPedirAba`), e quando ela está à
+  vista o item abre, a página rola até ele e o foco vai pro título.
 */
 
 export type SecaoDetalhe =
@@ -49,22 +50,12 @@ export type SecaoDetalhe =
   | "ritmos"
   | "aviso";
 
-const ID_DETALHES = "detalhes-plano";
+const EVENTO_ABRIR = "dindin:abrir-detalhes";
 const idSecao = (s: SecaoDetalhe) => `detalhe-${s}`;
 
-/** Abre os detalhes e leva a pessoa (e o foco) até a seção pedida. */
+/** Abre a aba Detalhes no assunto pedido e leva a pessoa (e o foco) até ele. */
 export function abrirDetalhes(secao: SecaoDetalhe) {
-  const details = document.getElementById(ID_DETALHES);
-  if (!(details instanceof HTMLDetailsElement)) return;
-  details.open = true;
-  // um quadro depois: o conteúdo do details já está no layout
-  requestAnimationFrame(() => {
-    const alvo = document.getElementById(idSecao(secao));
-    if (!alvo) return;
-    const reduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    alvo.scrollIntoView({ behavior: reduzido ? "auto" : "smooth", block: "start" });
-    alvo.focus({ preventScroll: true });
-  });
+  window.dispatchEvent(new CustomEvent<SecaoDetalhe>(EVENTO_ABRIR, { detail: secao }));
 }
 
 export interface DetalhesPlanoProps {
@@ -74,158 +65,188 @@ export interface DetalhesPlanoProps {
   grupos: Grupo[];
   /**
    * a meta como o caminho a projetou (`caminhoDoPlano(...).meta`): "Sua meta"
-   * e "Seu caminho" mostram o MESMO prazo. No degrau 4 é a projeção do cartão.
+   * e o cartão do topo mostram o MESMO prazo.
    */
   metaNoCaminho: MetaNoCaminho | null;
+  /** a aba dos detalhes está à vista (sem abas, como no modo corte, sempre) */
+  ativo?: boolean;
+  /** pede pra aba dos detalhes ficar ativa: alguém chamou `abrirDetalhes` */
+  onPedirAba?: () => void;
 }
 
-export function DetalhesPlano({ plano, resposta, grupos, metaNoCaminho }: DetalhesPlanoProps) {
+export function DetalhesPlano({ plano, resposta, grupos, metaNoCaminho, ativo = true, onPedirAba }: DetalhesPlanoProps) {
   const meta = plano.perfil.meta;
   const temDividas = plano.dividas.avaliadas.length > 0;
 
+  // o assunto que alguém pediu e ainda não foi mostrado; `vez` faz o efeito rodar de novo no mesmo pedido
+  const pedido = useRef<SecaoDetalhe | null>(null);
+  const [vez, setVez] = useState(0);
+  const pedirAba = useRef(onPedirAba);
+  useLayoutEffect(() => {
+    pedirAba.current = onPedirAba;
+  });
+
+  useEffect(() => {
+    const ouvir = (evento: Event) => {
+      pedido.current = (evento as CustomEvent<SecaoDetalhe>).detail;
+      pedirAba.current?.();
+      setVez((v) => v + 1);
+    };
+    window.addEventListener(EVENTO_ABRIR, ouvir);
+    return () => window.removeEventListener(EVENTO_ABRIR, ouvir);
+  }, []);
+
+  useEffect(() => {
+    const secao = pedido.current;
+    if (!ativo || secao === null) return;
+    pedido.current = null;
+    const item = document.getElementById(idSecao(secao));
+    if (!(item instanceof HTMLDetailsElement)) return;
+    item.open = true;
+    // um quadro depois: o painel da aba e o conteúdo do item já estão no layout
+    const raf = requestAnimationFrame(() => {
+      const reduzido = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      item.scrollIntoView({ behavior: reduzido ? "auto" : "smooth", block: "start" });
+      item.querySelector("summary")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ativo, vez]);
+
   return (
-    <details id={ID_DETALHES} className="details-anim group border-y">
-      <summary className="press -mx-2 flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-2 font-bold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-details-marker]:hidden">
-        Ver detalhes do plano
-        <ChevronDown
-          aria-hidden="true"
-          className="size-5 shrink-0 text-muted-foreground transition-[rotate] duration-(--duration-enter) ease-spring group-open:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
+    <div className="min-w-0 border-t border-border/70">
+      <Secao id="porque" titulo="Por que esse passo">
+        <p className="font-bold">{plano.decisao.titulo}</p>
+        <p className="mt-1 text-ink-2">{plano.decisao.texto}</p>
+      </Secao>
 
-      <div className="enter-up pb-4">
-        <Secao id="porque" titulo="Por que esse passo">
-          <p className="font-bold">{plano.decisao.titulo}</p>
-          <p className="mt-1 text-ink-2">{plano.decisao.texto}</p>
+      <Secao id="numeros" titulo="Seu mês em números">
+        <dl className="grid grid-cols-3 gap-3">
+          <Numero rotulo="Entra" valor={plano.resumo.renda + plano.resumo.beneficios} />
+          <Numero rotulo="Sai" valor={plano.resumo.custoTotal} />
+          <Numero
+            rotulo={plano.resumo.excedente < 0 ? "Falta" : "Sobra"}
+            valor={Math.abs(plano.resumo.excedente)}
+            destaque={plano.resumo.excedente > 0 ? "primary" : "warn"}
+          />
+        </dl>
+        {plano.resumo.beneficios > 0 && (
+          <p className="mt-2 text-xs text-muted-foreground">{textos.vales.notaEntra(plano.resumo.beneficios)}</p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">Sai = moradia + fixos + parcelas</p>
+        {plano.beneficios.semUso >= 1 && (
+          <p className="mt-3 text-sm text-ink-2">{textos.vales.semUso(plano.beneficios.semUso)}</p>
+        )}
+      </Secao>
+
+      {resposta.modo === "plano" && plano.alocacoes.length > 0 && (
+        <Secao id="destino" titulo="Pra onde vai o que você separa">
+          <Alocacoes plano={plano} total={resposta.valorMes} />
         </Secao>
+      )}
 
-        <Secao id="numeros" titulo="Seu mês em números">
-          <dl className="grid grid-cols-3 gap-3">
-            <Numero rotulo="Entra" valor={plano.resumo.renda + plano.resumo.beneficios} />
-            <Numero rotulo="Sai" valor={plano.resumo.custoTotal} />
-            <Numero
-              rotulo={plano.resumo.excedente < 0 ? "Falta" : "Sobra"}
-              valor={Math.abs(plano.resumo.excedente)}
-              destaque={plano.resumo.excedente > 0 ? "primary" : "warn"}
-            />
-          </dl>
-          {plano.resumo.beneficios > 0 && (
-            <p className="mt-2 text-xs text-muted-foreground">{textos.vales.notaEntra(plano.resumo.beneficios)}</p>
+      <Secao id="ordem" titulo="A ordem do plano">
+        <OrdemDoPlano degrau={plano.degrau} modoCorte={plano.modoCorte} />
+      </Secao>
+
+      <Secao id="reserva" titulo="Fôlego e reserva">
+        <div className="space-y-5">
+          <Progresso
+            nome="Fôlego mínimo"
+            atual={plano.folego.atual}
+            alvo={plano.folego.alvo}
+            situacao={plano.folego.ok ? "Completo" : `Faltam ${formatBRL(plano.folego.falta)}`}
+            ok={plano.folego.ok}
+          />
+          <Progresso
+            nome={`Reserva de emergência · ${plano.reserva.multiplicador} meses dos seus custos`}
+            atual={plano.reserva.atual}
+            alvo={plano.reserva.alvo}
+            situacao={situacaoReserva(plano)}
+            ok={plano.reserva.ok}
+          />
+        </div>
+      </Secao>
+
+      {temDividas && (
+        <Secao id="dividas" titulo="Dívidas">
+          <Dividas plano={plano} resposta={resposta} />
+        </Secao>
+      )}
+
+      {plano.gastosFixos.length > 0 && (
+        <Secao id="gastos" titulo="Gastos fixos">
+          <GastosFixos plano={plano} />
+        </Secao>
+      )}
+
+      {meta && !plano.modoCorte && metaNoCaminho && (
+        <Secao id="meta" titulo="Sua meta">
+          <MetaDetalhe meta={meta} plano={plano} grupos={grupos} metaNoCaminho={metaNoCaminho} />
+        </Secao>
+      )}
+
+      {plano.proximosPassos.length > 0 && (
+        <Secao id="passos" titulo="Próximos passos">
+          <ListaNumerada itens={plano.proximosPassos} />
+        </Secao>
+      )}
+
+      {plano.corte && (
+        <Secao id="corte" titulo="Mais ideias de corte">
+          {plano.corte.sugestoes.length > 2 && (
+            <ListaNumerada itens={plano.corte.sugestoes.slice(2)} className="mb-4" />
           )}
-          <p className="mt-2 text-xs text-muted-foreground">Sai = moradia + fixos + parcelas</p>
-          {plano.beneficios.semUso >= 1 && (
-            <p className="mt-3 text-sm text-ink-2">{textos.vales.semUso(plano.beneficios.semUso)}</p>
-          )}
+          <p className="text-ink-2">{plano.corte.metaTexto}</p>
         </Secao>
+      )}
 
-        {resposta.modo === "plano" && plano.alocacoes.length > 0 && (
-          <Secao id="destino" titulo="Pra onde vai o que você separa">
-            <Alocacoes plano={plano} total={resposta.valorMes} />
-          </Secao>
-        )}
-
-        <Secao id="ordem" titulo="A ordem do plano">
-          <OrdemDoPlano degrau={plano.degrau} modoCorte={plano.modoCorte} />
+      {!plano.modoCorte && (
+        <Secao id="ritmos" titulo="Sobre os ritmos">
+          <ul className="space-y-1.5">
+            <li>
+              <span className="font-bold">Leve</span>
+              <span className="text-ink-2"> · passo curto, mês mais folgado</span>
+            </li>
+            <li>
+              <span className="font-bold">Equilibrado</span>
+              <span className="text-ink-2"> · guarda bem sem apertar o mês (sugerido)</span>
+            </li>
+            <li>
+              <span className="font-bold">Acelerado</span>
+              <span className="text-ink-2"> · passo maior, mês mais justo</span>
+            </li>
+          </ul>
+          <p className="mt-3 text-sm text-ink-2">{textos.sobreOsRitmos}</p>
         </Secao>
+      )}
 
-        <Secao id="reserva" titulo="Fôlego e reserva">
-          <div className="space-y-5">
-            <Progresso
-              nome="Fôlego mínimo"
-              atual={plano.folego.atual}
-              alvo={plano.folego.alvo}
-              situacao={plano.folego.ok ? "Completo" : `Faltam ${formatBRL(plano.folego.falta)}`}
-              ok={plano.folego.ok}
-            />
-            <Progresso
-              nome={`Reserva de emergência · ${plano.reserva.multiplicador} meses dos seus custos`}
-              atual={plano.reserva.atual}
-              alvo={plano.reserva.alvo}
-              situacao={situacaoReserva(plano)}
-              ok={plano.reserva.ok}
-            />
-          </div>
-        </Secao>
-
-        {temDividas && (
-          <Secao id="dividas" titulo="Dívidas">
-            <Dividas plano={plano} resposta={resposta} />
-          </Secao>
-        )}
-
-        {plano.gastosFixos.length > 0 && (
-          <Secao id="gastos" titulo="Gastos fixos">
-            <GastosFixos plano={plano} />
-          </Secao>
-        )}
-
-        {meta && !plano.modoCorte && metaNoCaminho && (
-          <Secao id="meta" titulo="Sua meta">
-            <MetaDetalhe meta={meta} plano={plano} grupos={grupos} metaNoCaminho={metaNoCaminho} />
-          </Secao>
-        )}
-
-        {plano.proximosPassos.length > 0 && (
-          <Secao id="passos" titulo="Próximos passos">
-            <ListaNumerada itens={plano.proximosPassos} />
-          </Secao>
-        )}
-
-        {plano.corte && (
-          <Secao id="corte" titulo="Mais ideias de corte">
-            {plano.corte.sugestoes.length > 2 && (
-              <ListaNumerada itens={plano.corte.sugestoes.slice(2)} className="mb-4" />
-            )}
-            <p className="text-ink-2">{plano.corte.metaTexto}</p>
-          </Secao>
-        )}
-
-        {!plano.modoCorte && (
-          <Secao id="ritmos" titulo="Sobre os ritmos">
-            <ul className="space-y-1.5">
-              <li>
-                <span className="font-bold">Leve</span>
-                <span className="text-ink-2"> · passo curto, mês mais folgado</span>
-              </li>
-              <li>
-                <span className="font-bold">Equilibrado</span>
-                <span className="text-ink-2"> · guarda bem sem apertar o mês (sugerido)</span>
-              </li>
-              <li>
-                <span className="font-bold">Acelerado</span>
-                <span className="text-ink-2"> · passo maior, mês mais justo</span>
-              </li>
-            </ul>
-            <p className="mt-3 text-sm text-ink-2">{textos.sobreOsRitmos}</p>
-          </Secao>
-        )}
-
-        <Secao id="aviso" titulo="Aviso completo">
-          <p className="text-sm leading-relaxed text-ink-2">
-            Este plano é conteúdo educacional sobre organização financeira, gerado a partir das suas
-            respostas. O dindin não recomenda produtos, bancos, corretoras ou investimentos
-            específicos e não substitui um profissional. Nos termos da Resolução CVM 19, não
-            constitui consultoria de valores mobiliários.
-          </p>
-        </Secao>
-      </div>
-    </details>
+      <Secao id="aviso" titulo="Aviso completo">
+        <p className="text-sm leading-relaxed text-ink-2">
+          Este plano é conteúdo educacional sobre organização financeira, gerado a partir das suas
+          respostas. O dindin não recomenda produtos, bancos, corretoras ou investimentos
+          específicos e não substitui um profissional. Nos termos da Resolução CVM 19, não
+          constitui consultoria de valores mobiliários.
+        </p>
+      </Secao>
+    </div>
   );
 }
 
+/** Um assunto dos detalhes: o título é o botão que abre e fecha; o conteúdo entra com a altura animada. */
 function Secao({ id, titulo, children }: { id: SecaoDetalhe; titulo: string; children: ReactNode }) {
-  const tituloId = idSecao(id);
   return (
-    <section aria-labelledby={tituloId} className="border-t py-6 first:border-t-0 first:pt-2">
-      <h3
-        id={tituloId}
-        tabIndex={-1}
-        className="eyebrow mb-3 scroll-mt-24 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        {titulo}
-      </h3>
-      {children}
-    </section>
+    <details id={idSecao(id)} className="details-anim group/item border-b border-border/70">
+      <summary className="press -mx-2 flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-2 outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&::-webkit-details-marker]:hidden">
+        <h3 className="text-[0.9375rem] font-bold">{titulo}</h3>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-[background-color,color] duration-(--duration-base) group-open/item:bg-accent group-open/item:text-primary">
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 transition-[rotate] duration-(--duration-enter) ease-spring group-open/item:rotate-180 motion-reduce:transition-none"
+          />
+        </span>
+      </summary>
+      <div className="pt-1 pb-6">{children}</div>
+    </details>
   );
 }
 

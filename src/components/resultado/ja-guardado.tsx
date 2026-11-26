@@ -113,22 +113,22 @@ function ConteudoJaGuardado({ plano, perfil, meta }: { plano: Plano; perfil: Per
 
   return (
     <section aria-labelledby="ja-guardado-titulo" className="min-w-0">
-      <h2 id="ja-guardado-titulo" className="eyebrow">
+      <h2 id="ja-guardado-titulo" className="text-base font-extrabold tracking-tight">
         Já guardado pra {nomeMeta}
       </h2>
 
       {total > 0 ? (
         <>
-          <p className="mt-2 font-bold text-pretty tnum">
+          <p className="mt-1 text-sm font-bold text-pretty text-foreground tnum">
             {formatBRL(total)} dos {formatBRL(perfil.guardado)} que você tem vão pra {nomeMeta}
           </p>
-          <p className="mt-1 text-sm text-ink-2 tnum">
+          <p className="mt-0.5 text-sm text-ink-2 tnum">
             {reserva > 0
               ? `${formatBRL(reserva)} ficam de reserva. Cada pote rende do jeito dele: o prazo da meta já conta com isso.`
               : "Nada ficou de reserva: o plano junta ela de novo antes de ir pra meta."}
           </p>
 
-          <ul className="mt-2 min-w-0 divide-y divide-border">
+          <ul className="mt-2 min-w-0 divide-y divide-border/60">
             <AnimatePresence initial={false}>
               {comValor.map((g) => {
                 const nome = g.nome.trim() || NOME_VAZIO;
