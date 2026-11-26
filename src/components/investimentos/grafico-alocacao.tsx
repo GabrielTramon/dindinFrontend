@@ -1,28 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type PointerEvent } from "react";
 import { staggerStyle } from "@/components/motion/stagger";
 import { Segmented } from "@/components/ui/segmented";
-import {
-  classeDoCatalogo,
-  maioresPosicoes,
-  porcentagensInteiras,
-  tituloDoInvestimento,
-  type ResumoCarteira,
-} from "@/domain";
-import { formatBRL } from "@/lib/format";
+import type { ClasseInvestimento, ResumoCarteira } from "@/domain";
+import { formatBRL, formatBRLCurto } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { SeloClasse } from "./icone-classe";
+import { fatiasPorInvestimento, fatiasPorTipo, type CorDaFatia, type FatiaDaPizza } from "./filtros";
 
 /*
-  Onde está o dinheiro: uma barra por parte, da maior pra menor, todas na
-  mesma cor (as partes são nomes, não uma escala — pintar cada uma de um jeito
-  gastaria a cor repetindo o que o comprimento já diz). Barras numa base só
-  comparam melhor do que fatias de rosca (skill de dataviz). O comprimento é a
-  fatia do patrimônio inteiro (100% = a linha toda), e o valor e a % ficam
-  escritos em cada linha: nada depende de passar o mouse.
+  Onde está o dinheiro: a pizza (uma rosca, com o total no meio) — pedido do
+  dono, 26/11/2026: "um gráfico de pizza pra eu saber a porcentagem do meu
+  dinheiro em relação ao tipo de investimento". Antes eram barras ranqueadas
+  (a skill de dataviz prefere barras pra COMPARAR partes); a pizza responde
+  melhor "quanto do todo é cada tipo", que é a pergunta dele. O que a skill
+  pede pra pizza ficar honesta está aqui: cor por tipo (nunca pela posição, e
+  a mesma com qualquer filtro), 2px de respiro entre as fatias, e a legenda ao
+  lado com nome, % e valor escritos — ninguém precisa adivinhar ângulo, e o
+  leitor de tela lê a legenda (a rosca é decoração pra ele).
 
-  "Por tipo" leva à seção do tipo na lista; "Por investimento" abre o investimento.
+  Passar o mouse (ou tocar) numa fatia ou numa linha da legenda acende a
+  fatia e mostra a parte no meio da rosca. "Por tipo" leva à seção do tipo na
+  lista; "Por investimento" abre o investimento.
 */
 
 type Visao = "tipo" | "investimento";
@@ -32,113 +31,205 @@ const OPCOES = [
   { value: "investimento", label: "Por investimento" },
 ] as const;
 
-/** quantos investimentos aparecem antes do "Outros" */
+/** quantos investimentos aparecem antes da fatia dos menores */
 const MAIORES = 6;
 
-interface Linha {
-  chave: string;
-  nome: string;
-  detalhe: string;
-  valor: number;
-  fracao: number;
-  pct: number;
-  classe?: Parameters<typeof SeloClasse>[0]["classe"];
-  acao?: () => void;
-  href?: string;
+/** as classes de cada cor (literais, pro Tailwind achar) */
+export const COR_DA_FATIA: Record<CorDaFatia, { traco: string; fundo: string }> = {
+  1: { traco: "stroke-cat-1", fundo: "bg-cat-1" },
+  2: { traco: "stroke-cat-2", fundo: "bg-cat-2" },
+  3: { traco: "stroke-cat-3", fundo: "bg-cat-3" },
+  4: { traco: "stroke-cat-4", fundo: "bg-cat-4" },
+  5: { traco: "stroke-cat-5", fundo: "bg-cat-5" },
+  6: { traco: "stroke-cat-6", fundo: "bg-cat-6" },
+  cinza: { traco: "stroke-cat-cinza", fundo: "bg-cat-cinza" },
+};
+
+/** O quadradinho da cor de um tipo (legenda, filtros). */
+export function ChaveDaCor({ cor, className }: { cor: CorDaFatia; className?: string }) {
+  return <span aria-hidden="true" className={cn("inline-block size-3 shrink-0 rounded-[4px]", COR_DA_FATIA[cor].fundo, className)} />;
 }
 
-export function GraficoAlocacao({ resumo, onAbrir }: { resumo: ResumoCarteira; onAbrir: (id: string) => void }) {
-  const [visao, setVisao] = useState<Visao>("tipo");
-  const total = resumo.patrimonio;
+// a rosca, desenhada em 220 × 220 e escalada pelo CSS
+const LADO = 220;
+const ESPESSURA = 28;
+/** a fatia em foco engorda isso */
+const ENGORDA = 6;
+const RAIO = LADO / 2 - ESPESSURA / 2 - ENGORDA / 2 - 1;
+const VOLTA = 2 * Math.PI * RAIO;
+/** o traço do círculo mede 1000 (pathLength): 2px de respiro nessa escala */
+const RESPIRO = (2 / VOLTA) * 1000;
 
-  let linhas: Linha[];
-  if (visao === "tipo") {
-    const pcts = porcentagensInteiras(resumo.porClasse.map((f) => f.valor));
-    linhas = resumo.porClasse.map((f, i) => ({
-      chave: f.classe,
-      nome: classeDoCatalogo(f.classe).nome,
-      detalhe: f.investimentos === 1 ? "1 investimento" : `${f.investimentos} investimentos`,
-      valor: f.valor,
-      fracao: f.fracao,
-      pct: pcts[i]!,
-      classe: f.classe,
-      href: `#classe-${f.classe}`,
-    }));
-  } else {
-    const { maiores, resto } = maioresPosicoes(resumo.avaliacoes, MAIORES);
-    const valores = [...maiores.map((a) => a.valor), ...(resto.investimentos > 0 ? [resto.valor] : [])];
-    const pcts = porcentagensInteiras(valores);
-    linhas = maiores.map((a, i) => ({
-      chave: a.investimento.id,
-      nome: tituloDoInvestimento(a.investimento),
-      detalhe: classeDoCatalogo(a.investimento.classe).singular,
-      valor: a.valor,
-      fracao: total > 0 ? a.valor / total : 0,
-      pct: pcts[i]!,
-      classe: a.investimento.classe,
-      acao: () => onAbrir(a.investimento.id),
-    }));
-    if (resto.investimentos > 0) {
-      linhas.push({
-        chave: "outros",
-        nome: "Outros",
-        detalhe: `${resto.investimentos} investimentos menores`,
-        valor: resto.valor,
-        fracao: total > 0 ? resto.valor / total : 0,
-        pct: pcts[pcts.length - 1]!,
-      });
-    }
-  }
+interface Arco {
+  fatia: FatiaDaPizza;
+  /** onde começa e quanto mede, na volta de 1000 */
+  inicio: number;
+  tamanho: number;
+}
+
+function arcos(fatias: FatiaDaPizza[]): Arco[] {
+  let andou = 0;
+  return fatias.map((fatia) => {
+    const inteiro = fatia.fracao * 1000;
+    const arco = fatias.length === 1 ? { fatia, inicio: 0, tamanho: 1000 } : { fatia, inicio: andou + RESPIRO / 2, tamanho: Math.max(1.5, inteiro - RESPIRO) };
+    andou += inteiro;
+    return arco;
+  });
+}
+
+/** Dinheiro no meio da rosca: até R$ 999.999 inteiro; daí pra cima, curto ("R$ 1,2 mi"). */
+function dinheiroDoMeio(valor: number): string {
+  return Math.abs(valor) >= 1e6 ? formatBRLCurto(valor) : formatBRL(valor);
+}
+
+export function GraficoAlocacao({
+  resumo,
+  cores,
+  umTipoSo,
+  onAbrir,
+}: {
+  resumo: ResumoCarteira;
+  cores: ReadonlyMap<ClasseInvestimento, CorDaFatia>;
+  /** o filtro deixou um tipo só: "por tipo" seria uma fatia de 100%, então a pizza já vem por investimento */
+  umTipoSo: boolean;
+  onAbrir: (id: string) => void;
+}) {
+  const [escolhida, setEscolhida] = useState<Visao>("tipo");
+  const [ativa, setAtiva] = useState<string | null>(null);
+  const ponteiro = useRef<string>("mouse");
+  const visao: Visao = umTipoSo ? "investimento" : escolhida;
+
+  const fatias = visao === "tipo" ? fatiasPorTipo(resumo, cores) : fatiasPorInvestimento(resumo, cores, MAIORES);
+  const total = fatias.reduce((s, f) => s + f.valor, 0);
+  const emFoco = fatias.find((f) => f.chave === ativa) ?? null;
+  const contagem =
+    visao === "tipo"
+      ? fatias.length === 1
+        ? "em 1 tipo"
+        : `em ${fatias.length} tipos`
+      : resumo.ativos === 1
+        ? "em 1 investimento"
+        : `em ${resumo.ativos} investimentos`;
+
+  // mouse: acende ao passar; toque e caneta: acende e apaga no toque
+  const entrar = (chave: string) => (e: PointerEvent) => {
+    ponteiro.current = e.pointerType;
+    if (e.pointerType === "mouse") setAtiva(chave);
+  };
+  const sair = (e: PointerEvent) => {
+    if (e.pointerType === "mouse") setAtiva(null);
+  };
+  const tocar = (chave: string) => () => {
+    if (ponteiro.current !== "mouse") setAtiva((a) => (a === chave ? null : chave));
+  };
 
   return (
-    <div className="grid min-w-0 gap-4">
-      <Segmented name="alocacao" label="Ver a divisão" options={OPCOES} value={visao} onChange={setVisao} size="sm" className="justify-self-start" />
-      <ul className="grid gap-1" aria-label={visao === "tipo" ? "Divisão por tipo de investimento" : "Divisão por investimento"}>
-        {linhas.map((l, i) => {
-          const conteudo = (
-            <>
-              <span className="flex min-w-0 items-center gap-3">
-                {l.classe ? (
-                  <SeloClasse classe={l.classe} className="size-9 rounded-lg" />
-                ) : (
-                  <span aria-hidden="true" className="size-9 shrink-0 rounded-lg bg-muted" />
-                )}
+    <div className="@container grid min-w-0 gap-5">
+      {!umTipoSo && (
+        <Segmented
+          name="alocacao"
+          label="Ver a divisão"
+          options={OPCOES}
+          value={escolhida}
+          onChange={(v) => {
+            setEscolhida(v);
+            setAtiva(null);
+          }}
+          size="sm"
+          className="justify-self-start"
+        />
+      )}
+
+      <div className="grid items-center gap-5 @[30rem]:grid-cols-[auto_minmax(0,1fr)] @[30rem]:gap-6">
+        <div className="relative mx-auto size-52" onPointerLeave={sair}>
+          <svg aria-hidden="true" viewBox={`0 0 ${LADO} ${LADO}`} className="size-full -rotate-90 overflow-visible">
+            {arcos(fatias).map(({ fatia, inicio, tamanho }) => {
+              const acesa = ativa === fatia.chave;
+              return (
+                <circle
+                  key={fatia.chave}
+                  cx={LADO / 2}
+                  cy={LADO / 2}
+                  r={RAIO}
+                  pathLength={1000}
+                  strokeDasharray={`${tamanho} ${1000 - tamanho}`}
+                  strokeDashoffset={-inicio}
+                  strokeWidth={acesa ? ESPESSURA + ENGORDA : ESPESSURA}
+                  className={cn(
+                    "fatia-pizza fill-none cursor-pointer",
+                    COR_DA_FATIA[fatia.cor].traco,
+                    ativa !== null && !acesa && "opacity-30",
+                  )}
+                  onPointerEnter={entrar(fatia.chave)}
+                  onPointerDown={(e) => (ponteiro.current = e.pointerType)}
+                  onClick={tocar(fatia.chave)}
+                />
+              );
+            })}
+          </svg>
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-content-center justify-items-center px-12 text-center">
+            {emFoco ? (
+              <>
+                <span className="text-4xl leading-none font-extrabold tracking-tight">{emFoco.pct}%</span>
+                <span className="mt-1.5 line-clamp-2 max-w-32 text-sm leading-tight font-bold text-pretty">{emFoco.nome}</span>
+                <span className="mt-0.5 text-xs text-muted-foreground tnum">{formatBRL(emFoco.valor)}</span>
+              </>
+            ) : (
+              <>
+                <span className="eyebrow">Total</span>
+                <span className="mt-1 text-2xl leading-none font-extrabold tracking-tight">{dinheiroDoMeio(total)}</span>
+                <span className="mt-1 text-xs text-muted-foreground">{contagem}</span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <ul className="grid min-w-0 gap-0.5" aria-label={visao === "tipo" ? "Divisão por tipo de investimento" : "Divisão por investimento"}>
+          {fatias.map((f, i) => {
+            const acesa = ativa === f.chave;
+            const conteudo = (
+              <>
+                <ChaveDaCor cor={f.cor} className={cn("transition-transform duration-(--duration-base) motion-reduce:transition-none", acesa && "scale-125")} />
                 <span className="grid min-w-0 flex-1">
-                  <span className="truncate font-bold">{l.nome}</span>
-                  <span className="truncate text-xs text-muted-foreground">{l.detalhe}</span>
+                  <span className="truncate font-bold">{f.nome}</span>
+                  <span className="truncate text-xs text-muted-foreground">{f.detalhe}</span>
                 </span>
                 <span className="grid shrink-0 justify-items-end">
-                  <span className="font-extrabold tnum">{l.pct}%</span>
-                  <span className="text-xs text-muted-foreground tnum">{formatBRL(l.valor)}</span>
+                  <span className="font-extrabold tnum">{f.pct}%</span>
+                  <span className="text-xs text-muted-foreground tnum">{formatBRL(f.valor)}</span>
                 </span>
-              </span>
-              <span aria-hidden="true" className="mt-2 block h-2 overflow-hidden rounded-full bg-accent">
-                <span
-                  className="grow-in-w block h-full rounded-r-[4px] bg-chart-1"
-                  style={{ width: `${Math.max(0.5, l.fracao * 100)}%`, ...staggerStyle(i) }}
-                />
-              </span>
-            </>
-          );
-          const classes =
-            "press block w-full rounded-xl px-2 py-2.5 text-left outline-none hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
-          return (
-            <li key={l.chave} className="enter-up" style={staggerStyle(i)}>
-              {l.acao ? (
-                <button type="button" onClick={l.acao} className={classes}>
-                  {conteudo}
-                </button>
-              ) : l.href ? (
-                <a href={l.href} className={classes}>
-                  {conteudo}
-                </a>
-              ) : (
-                <div className={cn(classes, "hover:bg-transparent")}>{conteudo}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              </>
+            );
+            const classes = cn(
+              "press flex w-full min-h-11 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none transition-colors duration-(--duration-base) hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transition-none",
+              acesa && "bg-accent/60",
+            );
+            const eventos = {
+              onPointerEnter: entrar(f.chave),
+              onPointerLeave: sair,
+              onFocus: () => setAtiva(f.chave),
+              onBlur: () => setAtiva(null),
+            };
+            return (
+              <li key={f.chave} className="enter-up" style={staggerStyle(i)}>
+                {f.investimentoId ? (
+                  <button type="button" onClick={() => onAbrir(f.investimentoId!)} className={classes} {...eventos}>
+                    {conteudo}
+                  </button>
+                ) : f.classe ? (
+                  <a href={`#classe-${f.classe}`} className={classes} {...eventos}>
+                    {conteudo}
+                  </a>
+                ) : (
+                  <div className={cn(classes, "hover:bg-transparent")} onPointerEnter={entrar(f.chave)} onPointerLeave={sair}>
+                    {conteudo}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartArea, ChartColumn, Layers, Plus, ShieldCheck } from "lucide-react";
+import { ChartArea, ChartColumn, Layers, Plus, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { fraseDeEntrada, useHidratado } from "@/components/conta/comum";
 import { PainelEntrar } from "@/components/conta/entrar";
@@ -19,13 +19,27 @@ import {
 import type { SessaoApi } from "@/lib/api";
 import { consumirEntrada, sair, salvarSessao, useSessao, type Sessao } from "@/lib/sessao";
 import { cn } from "@/lib/utils";
+import { BarraDeFiltros } from "./barra-filtros";
 import { DrawerAdicionar, fraseDeAdicionado } from "./drawer-adicionar";
 import { DrawerInvestimento } from "./drawer-investimento";
+import {
+  OPCOES_DE_ORDEM,
+  alternarTipo,
+  coresDosTipos,
+  filtrarPorTipos,
+  janelaDoPeriodo,
+  nomesDosTipos,
+  textoDoPeriodo,
+  tiposDaCarteira,
+  type OrdemDaLista,
+  type Periodo,
+} from "./filtros";
 import { GraficoAlocacao } from "./grafico-alocacao";
 import { GraficoEvolucao } from "./grafico-evolucao";
 import { GraficoMensal } from "./grafico-mensal";
 import { IconeClasse } from "./icone-classe";
 import { ListaInvestimentos, precisaAtualizar } from "./lista-investimentos";
+import { RendeuNoPeriodo } from "./rendeu-no-periodo";
 import { ResumoDaCarteira } from "./resumo-carteira";
 import { useCarteira, useHoje } from "./usar-carteira";
 
@@ -134,7 +148,7 @@ function Esqueleto() {
         <div className="skeleton h-4 w-28 rounded-full" />
         <div className="skeleton h-10 w-64 max-w-full rounded-xl" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="skeleton h-64 rounded-3xl" />
         <div className="skeleton h-64 rounded-3xl" />
       </div>
@@ -200,11 +214,8 @@ function Vazia({ onAdicionar }: { onAdicionar: (classe: ClasseInvestimento | nul
 
 /* ---------- a carteira ---------- */
 
-type Periodo = "12m" | "tudo";
-const PERIODOS = [
-  { value: "12m", label: "12 meses" },
-  { value: "tudo", label: "Desde o começo" },
-] as const;
+/** o período de quem chega: o mesmo de antes dos filtros */
+const PERIODO_PADRAO: Periodo = "12m";
 
 function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida: () => void }) {
   const hoje = useHoje();
@@ -212,17 +223,33 @@ function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida
   const { estado, recarregar, acoes, indices, indicesProntos } = useCarteira(sessao, onSessaoVencida);
   const [adicionar, setAdicionar] = useState<{ aberto: boolean; classe: ClasseInvestimento | null }>({ aberto: false, classe: null });
   const [abertoId, setAbertoId] = useState<string | null>(null);
-  const [periodo, setPeriodo] = useState<Periodo>("12m");
+  const [periodo, setPeriodo] = useState<Periodo>(PERIODO_PADRAO);
+  const [marcados, setMarcados] = useState<ReadonlySet<ClasseInvestimento>>(() => new Set());
+  const [ordem, setOrdem] = useState<OrdemDaLista>("valor");
+  const [busca, setBusca] = useState("");
 
   const investimentos = useMemo(() => (estado.tipo === "pronta" ? estado.investimentos : []), [estado]);
-  const resumo = useMemo(() => resumoDaCarteira(investimentos, hoje, indices), [investimentos, hoje, indices]);
-  const evolucao = useMemo(() => evolucaoDaCarteira(investimentos, hoje, indices), [investimentos, hoje, indices]);
+  /** a carteira inteira: os avisos, as cores da pizza e a % de cada tipo saem dela, com ou sem filtro */
+  const total = useMemo(() => resumoDaCarteira(investimentos, hoje, indices), [investimentos, hoje, indices]);
+  const tipos = useMemo(() => tiposDaCarteira(investimentos, total.porClasse), [investimentos, total]);
+  const cores = useMemo(() => coresDosTipos(total.porClasse), [total]);
+  // um tipo marcado que sumiu da carteira (o último dele foi excluído) sai do filtro
+  const filtro = useMemo(() => new Set([...marcados].filter((t) => tipos.includes(t))), [marcados, tipos]);
+  const filtrados = useMemo(() => filtrarPorTipos(investimentos, filtro), [investimentos, filtro]);
+  const resumo = useMemo(
+    () => (filtro.size === 0 ? total : resumoDaCarteira(filtrados, hoje, indices)),
+    [filtro, total, filtrados, hoje, indices],
+  );
+  const evolucao = useMemo(() => evolucaoDaCarteira(filtrados, hoje, indices), [filtrados, hoje, indices]);
+  const janela = useMemo(() => janelaDoPeriodo(evolucao, periodo, hoje), [evolucao, periodo, hoje]);
+  const periodoPorExtenso = textoDoPeriodo(periodo, hoje);
+  const tiposNoFiltro = tipos.filter((t) => filtro.has(t));
   // enquanto os índices chegam, a renda fixa pós-fixada ainda não tem o valor certo: o aviso espera
-  const semIndice = indicesProntos ? resumo.semIndice : [];
-  const meses = periodo === "12m" ? evolucao.slice(-12) : evolucao;
-  const aberto = abertoId === null ? null : (resumo.avaliacoes.find((a) => a.investimento.id === abertoId) ?? null);
+  const semIndice = indicesProntos ? total.semIndice : [];
+  const aberto = abertoId === null ? null : (total.avaliacoes.find((a) => a.investimento.id === abertoId) ?? null);
   // sem preço/saldo de hoje — quem só está esperando o índice tem o aviso próprio
-  const semPreco = resumo.avaliacoes.filter((a) => precisaAtualizar(a) && a.semIndice === null).length;
+  const semPreco = total.avaliacoes.filter((a) => precisaAtualizar(a) && a.semIndice === null).length;
+  const filtrando = filtro.size > 0 || periodo !== PERIODO_PADRAO;
 
   const abrirAdicionar = (classe: ClasseInvestimento | null) => setAdicionar({ aberto: true, classe });
 
@@ -289,47 +316,77 @@ function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida
           </div>
         )}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-          <ResumoDaCarteira resumo={resumo} meses={evolucao.slice(-12)} />
+        <BarraDeFiltros
+          hoje={hoje}
+          tipos={tipos}
+          marcados={filtro}
+          cores={cores}
+          onAlternarTipo={(tipo) => setMarcados((m) => alternarTipo(m, tipo, tipos))}
+          onTodosOsTipos={() => setMarcados(new Set())}
+          periodo={periodo}
+          onPeriodo={setPeriodo}
+          mostrarPeriodo={evolucao.length >= 2}
+          onLimpar={
+            filtrando
+              ? () => {
+                  setMarcados(new Set());
+                  setPeriodo(PERIODO_PADRAO);
+                }
+              : undefined
+          }
+        />
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <ResumoDaCarteira
+            resumo={resumo}
+            meses={janela.meses}
+            proventos={{ valor: janela.proventos, periodo: periodoPorExtenso }}
+            recorte={
+              filtro.size > 0
+                ? { tipos: nomesDosTipos(tiposNoFiltro), fracao: total.patrimonio > 0 ? resumo.patrimonio / total.patrimonio : 0 }
+                : null
+            }
+          />
           <section aria-labelledby="divisao-titulo" className="grid content-start gap-4 rounded-3xl border bg-card p-5 sm:p-6">
-            <h2 id="divisao-titulo" className="text-xl font-extrabold tracking-tight">
-              Onde está seu dinheiro
-            </h2>
+            <div className="grid gap-0.5">
+              <h2 id="divisao-titulo" className="text-xl font-extrabold tracking-tight">
+                Onde está seu dinheiro
+              </h2>
+              <p className="text-sm text-pretty text-muted-foreground">
+                {filtro.size > 0 ? `Hoje, dentro de ${nomesDosTipos(tiposNoFiltro)}.` : "Hoje, quanto de tudo está em cada parte."}
+              </p>
+            </div>
             {resumo.patrimonio > 0 ? (
-              <GraficoAlocacao resumo={resumo} onAbrir={setAbertoId} />
+              <GraficoAlocacao resumo={resumo} cores={cores} umTipoSo={resumo.porClasse.length === 1} onAbrir={setAbertoId} />
             ) : (
               <p className="text-sm text-muted-foreground">Quando algum investimento tiver valor, a divisão aparece aqui.</p>
             )}
           </section>
         </div>
 
-        {evolucao.length >= 2 && (
+        {evolucao.length >= 2 && janela.meses.length > 0 && (
           <section aria-labelledby="mes-a-mes" className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 id="mes-a-mes" className="text-2xl font-extrabold tracking-tight">
-                Mês a mês
-              </h2>
-              {evolucao.length > 12 && (
-                <Segmented name="periodo" label="Período dos gráficos" options={PERIODOS} value={periodo} onChange={setPeriodo} size="sm" />
-              )}
-            </div>
+            <h2 id="mes-a-mes" className="text-2xl font-extrabold tracking-tight">
+              Mês a mês
+            </h2>
+            <RendeuNoPeriodo janela={janela} periodo={periodoPorExtenso} />
             <div className="grid gap-6">
               <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                 <h3 className="text-lg font-extrabold tracking-tight">Evolução do patrimônio</h3>
                 <p className="text-sm text-pretty text-muted-foreground">Quanto a carteira valia no fim de cada mês, e quanto estava aplicado.</p>
-                <GraficoEvolucao meses={meses} className="mt-3" />
+                <GraficoEvolucao meses={janela.meses} className="mt-3" />
               </article>
               <div className="grid gap-6 md:grid-cols-2">
                 <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                   <h3 className="text-lg font-extrabold tracking-tight">Aportes</h3>
                   <p className="mb-2 text-sm text-pretty text-muted-foreground">O dinheiro que entrou em cada mês.</p>
-                  <GraficoMensal meses={meses} campo="aportes" nome="aportes" vazio="Nenhum aporte nesse período." />
+                  <GraficoMensal meses={janela.meses} campo="aportes" nome="aportes" vazio="Nenhum aporte nesse período." />
                 </article>
                 <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                   <h3 className="text-lg font-extrabold tracking-tight">Proventos</h3>
                   <p className="mb-2 text-sm text-pretty text-muted-foreground">Dividendos, juros e rendimentos que caíram na conta.</p>
                   <GraficoMensal
-                    meses={meses}
+                    meses={janela.meses}
                     campo="proventos"
                     nome="proventos"
                     vazio="Nenhum provento nesse período. Quando receber, registre no investimento."
@@ -341,10 +398,35 @@ function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida
         )}
 
         <section aria-labelledby="seus-investimentos" className="grid gap-4">
-          <h2 id="seus-investimentos" className="text-2xl font-extrabold tracking-tight">
-            Seus investimentos
-          </h2>
-          <ListaInvestimentos resumo={resumo} onAbrir={setAbertoId} />
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <h2 id="seus-investimentos" className="text-2xl font-extrabold tracking-tight">
+              Seus investimentos
+            </h2>
+            <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+              <label className="relative flex min-w-0 basis-full sm:w-64 sm:basis-auto">
+                <span className="sr-only">Buscar investimento</span>
+                <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar por nome ou código"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  className="h-12 w-full min-w-0 rounded-full border border-input bg-card pr-4 pl-10 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-sm"
+                />
+              </label>
+              <Segmented name="ordem" label="Ordenar a lista por" options={OPCOES_DE_ORDEM} value={ordem} onChange={setOrdem} size="sm" />
+            </div>
+          </div>
+          <ListaInvestimentos
+            resumo={resumo}
+            patrimonioTotal={total.patrimonio}
+            ordem={ordem}
+            busca={busca}
+            onLimparBusca={() => setBusca("")}
+            onAbrir={setAbertoId}
+          />
         </section>
 
         <NotaLegal>

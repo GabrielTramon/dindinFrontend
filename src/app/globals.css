@@ -1336,3 +1336,62 @@ html.theme-fallback *::after {
     opacity: 1;
   }
 }
+
+/* ---------- carteira: a pizza por tipo e os filtros ---------- */
+
+/*
+  As cores dos tipos na pizza da carteira (pedido do dono, 26/11/2026). Uma
+  cor por TIPO, na ordem da carteira inteira (components/investimentos/filtros.ts):
+  até 6 com cor, do 7º em diante cinza. Validadas com o script da skill de
+  dataviz contra o card dos dois temas, em TODAS as duplas (o filtro junta
+  fatias que não eram vizinhas): visão normal >= 15 e daltonismo (protan/deutan)
+  >= 10,5, o cinza incluído. Mesmo matiz nos dois temas, só a luz muda. Fora do
+  terracota do "perda" (warn). Algumas ficam abaixo de 3:1 no card: a legenda
+  com nome, % e valor escritos é o par acessível de cada fatia.
+*/
+:root {
+  --cat-1: #0b6d32;
+  --cat-2: #465ec4;
+  --cat-3: #a38207;
+  --cat-4: #cf5582;
+  --cat-5: #23a2d3;
+  --cat-6: #892f84;
+  --cat-cinza: #b3ae9c;
+}
+
+.dark {
+  --cat-1: #0a7e3a;
+  --cat-2: #546ed4;
+  --cat-3: #bd9605;
+  --cat-4: #dd628e;
+  --cat-5: #2ea9d9;
+  --cat-6: #993f94;
+  --cat-cinza: #4a544e;
+}
+
+@theme inline {
+  --color-cat-1: var(--cat-1);
+  --color-cat-2: var(--cat-2);
+  --color-cat-3: var(--cat-3);
+  --color-cat-4: var(--cat-4);
+  --color-cat-5: var(--cat-5);
+  --color-cat-6: var(--cat-6);
+  --color-cat-cinza: var(--cat-cinza);
+}
+
+/*
+  As fatias são círculos com traço (pathLength 1000): o traço cresce do zero ao
+  entrar e desliza quando um filtro muda o tamanho e o começo de cada uma. A
+  fatia em foco engorda; as outras apagam. Em reduced-motion tudo troca seco.
+*/
+@utility fatia-pizza {
+  transition-property: stroke-dasharray, stroke-dashoffset, stroke-width, opacity;
+  transition-duration: var(--duration-slow), var(--duration-slow), var(--duration-base), var(--duration-base);
+  transition-timing-function: var(--ease-out-expo);
+  @starting-style {
+    stroke-dasharray: 0 1000;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

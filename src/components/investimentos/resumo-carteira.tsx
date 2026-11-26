@@ -27,6 +27,11 @@ function pctSinalizado(fracao: number): string {
   return `${fracao > 0 ? "+" : "−"}${texto}`;
 }
 
+/** "62%"; abaixo de 1%, "menos de 1%" (um "0%" ao lado de um valor confunde) */
+function pctDoTodo(fracao: number): string {
+  return fracao > 0 && fracao < 0.005 ? "menos de 1%" : formatPct(fracao);
+}
+
 function tom(valor: number) {
   const r = Math.round(valor);
   return r > 0 ? "ganho" : r < 0 ? "perda" : "neutro";
@@ -62,16 +67,34 @@ function Numero({ rotulo, valor, nota, tom: t, i }: { rotulo: string; valor: str
   );
 }
 
-export function ResumoDaCarteira({ resumo, meses }: { resumo: ResumoCarteira; meses: MesDaCarteira[] }) {
+export function ResumoDaCarteira({
+  resumo,
+  meses,
+  proventos,
+  recorte,
+}: {
+  resumo: ResumoCarteira;
+  /** os meses do período escolhido (a tendência) */
+  meses: MesDaCarteira[];
+  /** os proventos do período escolhido, e o período por extenso ("nos últimos 12 meses") */
+  proventos: { valor: number; periodo: string };
+  /** com filtro de tipo: quais tipos e quanto eles são do patrimônio inteiro */
+  recorte: { tipos: string; fracao: number } | null;
+}) {
   const quantos = resumo.ativos === 1 ? "1 investimento" : `${resumo.ativos} investimentos`;
   return (
     // content-between: ao lado da divisão (mais alta), o número fica em cima e os de apoio embaixo
     <section aria-labelledby="patrimonio-titulo" className="surface-hero grid content-between gap-6 rounded-3xl border p-5 sm:p-7">
       <div className="grid gap-2">
         <h2 id="patrimonio-titulo" className="eyebrow">
-          Seu patrimônio hoje
+          {recorte ? "Patrimônio filtrado hoje" : "Seu patrimônio hoje"}
         </h2>
-        <p className="number-glow text-5xl leading-none font-extrabold tracking-tight sm:text-6xl">
+        {recorte && (
+          <p className="text-sm font-bold text-pretty text-ink-2">
+            Só {recorte.tipos} · {pctDoTodo(recorte.fracao)} do seu patrimônio
+          </p>
+        )}
+        <p className="number-glow text-5xl leading-none font-extrabold tracking-tight sm:text-6xl lg:text-5xl">
           <CountUp value={resumo.patrimonio} />
         </p>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
@@ -93,7 +116,7 @@ export function ResumoDaCarteira({ resumo, meses }: { resumo: ResumoCarteira; me
         </div>
       )}
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-t pt-5 sm:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-5 border-t pt-5 sm:grid-cols-4 lg:grid-cols-2">
         <Numero i={1} rotulo="Aplicado" valor={formatBRL(resumo.aplicado)} nota="o custo do que você tem hoje" />
         <Numero
           i={2}
@@ -102,7 +125,7 @@ export function ResumoDaCarteira({ resumo, meses }: { resumo: ResumoCarteira; me
           tom={tom(resumo.resultado)}
           nota="valorização, vendas e proventos"
         />
-        <Numero i={3} rotulo="Proventos" valor={formatBRL(resumo.proventos12m)} nota="nos últimos 12 meses" />
+        <Numero i={3} rotulo="Proventos" valor={formatBRL(proventos.valor)} nota={proventos.periodo} />
         <Numero
           i={4}
           rotulo="Retorno"

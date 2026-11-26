@@ -7,7 +7,6 @@ import {
   formatarData,
   formatarPreco,
   formatarQuantidade,
-  porcentagensInteiras,
   tituloDoInvestimento,
   type AvaliacaoInvestimento,
   type ClasseInvestimento,
@@ -15,6 +14,7 @@ import {
 } from "@/domain";
 import { formatBRL, formatPct } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { casaComBusca, ordenarAvaliacoes, type OrdemDaLista } from "./filtros";
 import { SeloClasse } from "./icone-classe";
 
 /*
@@ -108,22 +108,65 @@ function Linha({ a, i, onAbrir }: { a: AvaliacaoInvestimento; i: number; onAbrir
   );
 }
 
-export function ListaInvestimentos({ resumo, onAbrir }: { resumo: ResumoCarteira; onAbrir: (id: string) => void }) {
-  const ativos = resumo.avaliacoes.filter((a) => !a.encerrado);
-  const encerrados = resumo.avaliacoes.filter((a) => a.encerrado);
+/** "34% da carteira"; abaixo de 1%, "menos de 1%" */
+function pctDaCarteira(valor: number, patrimonio: number): string {
+  const fracao = patrimonio > 0 ? valor / patrimonio : 0;
+  return fracao > 0 && fracao < 0.005 ? "menos de 1% da carteira" : `${formatPct(fracao)} da carteira`;
+}
+
+export function ListaInvestimentos({
+  resumo,
+  patrimonioTotal,
+  ordem: ordemDaLista,
+  busca,
+  onLimparBusca,
+  onAbrir,
+}: {
+  resumo: ResumoCarteira;
+  /** o patrimônio da carteira INTEIRA: a % de cada tipo é sempre dela, com ou sem filtro */
+  patrimonioTotal: number;
+  ordem: OrdemDaLista;
+  busca: string;
+  onLimparBusca: () => void;
+  onAbrir: (id: string) => void;
+}) {
+  const visiveis = resumo.avaliacoes.filter((a) => casaComBusca(a, busca));
+  const ativos = visiveis.filter((a) => !a.encerrado);
+  const encerrados = ordenarAvaliacoes(
+    visiveis.filter((a) => a.encerrado),
+    ordemDaLista,
+  );
+  const buscando = busca.trim() !== "";
 
   // os tipos na ordem do patrimônio; quem não tem valor (tudo zerado, sem preço) vai no fim
   const ordem = new Map(resumo.porClasse.map((f, i) => [f.classe, i]));
   const grupos = new Map<ClasseInvestimento, AvaliacaoInvestimento[]>();
   for (const a of ativos) grupos.set(a.investimento.classe, [...(grupos.get(a.investimento.classe) ?? []), a]);
   const classes = [...grupos.keys()].sort((a, b) => (ordem.get(a) ?? 99) - (ordem.get(b) ?? 99));
-  const pcts = porcentagensInteiras(classes.map((c) => grupos.get(c)!.reduce((s, a) => s + a.valor, 0)));
+
+  if (visiveis.length === 0) {
+    return (
+      <div className="grid justify-items-start gap-3 rounded-3xl border bg-card p-5 sm:p-6">
+        <p className="text-pretty text-ink-2">
+          Nenhum investimento com “<strong className="font-bold text-foreground">{busca.trim()}</strong>”
+          {resumo.avaliacoes.length > 0 ? " nesse filtro." : "."}
+        </p>
+        <button
+          type="button"
+          onClick={onLimparBusca}
+          className="press inline-flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-primary outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+        >
+          Limpar a busca
+        </button>
+      </div>
+    );
+  }
 
   // um cartão só, com cada tipo separado por um fio (um cartão por tipo virava uma pilha)
   return (
     <div className="divide-y rounded-3xl border bg-card px-2 sm:px-3">
-      {classes.map((classe, ci) => {
-        const lista = [...grupos.get(classe)!].sort((a, b) => b.valor - a.valor);
+      {classes.map((classe) => {
+        const lista = ordenarAvaliacoes(grupos.get(classe)!, ordemDaLista);
         const total = lista.reduce((s, a) => s + a.valor, 0);
         const c = classeDoCatalogo(classe);
         return (
@@ -140,7 +183,7 @@ export function ListaInvestimentos({ resumo, onAbrir }: { resumo: ResumoCarteira
                   {c.nome}
                 </h3>
                 <p className="text-xs text-muted-foreground">
-                  {lista.length === 1 ? "1 investimento" : `${lista.length} investimentos`} · {pcts[ci]}% da carteira
+                  {lista.length === 1 ? "1 investimento" : `${lista.length} investimentos`} · {pctDaCarteira(total, patrimonioTotal)}
                 </p>
               </div>
               <p className="shrink-0 text-right font-extrabold tracking-tight tnum">{formatBRL(total)}</p>
@@ -155,7 +198,8 @@ export function ListaInvestimentos({ resumo, onAbrir }: { resumo: ResumoCarteira
       })}
 
       {encerrados.length > 0 && (
-        <details className="details-anim group py-3">
+        // buscando, o que casou entre os encerrados já vem aberto (a key remonta ao mudar)
+        <details key={buscando ? "buscando" : "lista"} open={buscando || undefined} className="details-anim group py-3">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-2 font-bold outline-none hover:bg-accent/60 focus-visible:ring-3 focus-visible:ring-ring">
             <span>
               Encerrados <span className="font-semibold text-muted-foreground">({encerrados.length})</span>
