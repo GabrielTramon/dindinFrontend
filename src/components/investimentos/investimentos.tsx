@@ -314,18 +314,18 @@ function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida
               )}
             </div>
             <div className="grid gap-6">
-              <article className="grid gap-1 rounded-3xl border bg-card p-5 sm:p-6">
+              <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                 <h3 className="text-lg font-extrabold tracking-tight">Evolução do patrimônio</h3>
                 <p className="text-sm text-pretty text-muted-foreground">Quanto a carteira valia no fim de cada mês, e quanto estava aplicado.</p>
                 <GraficoEvolucao meses={meses} className="mt-3" />
               </article>
               <div className="grid gap-6 md:grid-cols-2">
-                <article className="grid gap-1 rounded-3xl border bg-card p-5 sm:p-6">
+                <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                   <h3 className="text-lg font-extrabold tracking-tight">Aportes</h3>
                   <p className="mb-2 text-sm text-pretty text-muted-foreground">O dinheiro que entrou em cada mês.</p>
                   <GraficoMensal meses={meses} campo="aportes" nome="aportes" vazio="Nenhum aporte nesse período." />
                 </article>
-                <article className="grid gap-1 rounded-3xl border bg-card p-5 sm:p-6">
+                <article className="grid content-start gap-1 rounded-3xl border bg-card p-5 sm:p-6">
                   <h3 className="text-lg font-extrabold tracking-tight">Proventos</h3>
                   <p className="mb-2 text-sm text-pretty text-muted-foreground">Dividendos, juros e rendimentos que caíram na conta.</p>
                   <GraficoMensal
