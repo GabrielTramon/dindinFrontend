@@ -11,7 +11,7 @@ import { XDraw } from "@/components/ui/drawn-icon";
 const ITENS = [
   {
     titulo: "Não exige cadastro.",
-    texto: "O plano inteiro funciona sem conta e fica no seu navegador. A conta é opcional (e-mail e senha), só pra baixar o PDF, e guarda só o e-mail — a senha fica protegida, nunca em texto.",
+    texto: "O plano inteiro funciona sem conta e fica no seu navegador. A conta é opcional (e-mail e senha): serve pra baixar o PDF e guardar sua carteira de investimentos, e a senha fica protegida, nunca em texto.",
   },
   {
     titulo: "Não indica banco, corretora ou produto.",

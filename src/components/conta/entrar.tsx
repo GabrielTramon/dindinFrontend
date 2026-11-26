@@ -273,7 +273,8 @@ export function PainelEntrar({ titulo = "Entrar", texto, aviso, retorno, onEntro
         comLinkDeTroca
       />
       <p className="border-t pt-4 text-sm text-pretty text-muted-foreground">
-        A conta serve pra baixar o PDF do plano. Todo o resto continua grátis e sem cadastro.
+        A conta serve pra baixar o PDF do plano e guardar sua carteira de investimentos. O plano continua grátis e
+        sem cadastro.
       </p>
     </div>
   );

@@ -37,8 +37,8 @@ export function SiteFooter() {
         <p className="text-xs leading-relaxed text-muted-foreground">
           Conteúdo educacional sobre organização financeira. O dindin não recomenda produtos,
           bancos, corretoras ou investimentos específicos e não substitui um profissional. Seu
-          plano fica só no seu navegador. A conta, se você criar, guarda só o seu e-mail e a senha
-          protegida (nunca em texto).
+          plano fica só no seu navegador. A conta, se você criar, guarda o seu e-mail, a senha
+          protegida (nunca em texto) e os investimentos que você registrar.
         </p>
       </div>
       <div className="border-t border-border/60">

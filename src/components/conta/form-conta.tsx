@@ -336,7 +336,7 @@ export function FormCriarConta(props: FormCriarContaProps) {
     retorno,
     comLinkDeTroca = false,
     onJaTemConta,
-    nota = "Serve pra baixar o PDF do plano. Guardamos só o e-mail, e a conta passa a valer quando você confirmar pelo link que vai pra ele.",
+    nota = "Serve pra baixar o PDF do plano e guardar sua carteira de investimentos. A conta passa a valer quando você confirmar pelo link que vai pro seu e-mail.",
     className,
   } = props;
   const form = useFormConta(props);

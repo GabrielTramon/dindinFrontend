@@ -280,8 +280,8 @@ export function Conta() {
           Seus dados
         </h2>
         <p className="text-sm text-pretty text-muted-foreground">
-          O dindin guarda só o seu e-mail, a senha protegida (nunca em texto) e quando a conta foi criada. Você pode
-          levar uma cópia ou apagar tudo.
+          O dindin guarda o seu e-mail, a senha protegida (nunca em texto), quando a conta foi criada e os
+          investimentos que você registrar. Você pode levar uma cópia ou apagar tudo.
         </p>
         <div className="-mx-2 flex flex-col items-start gap-1 sm:flex-row sm:items-center">
           <button

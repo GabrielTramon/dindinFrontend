@@ -6,7 +6,8 @@ import { readJSON, removeKey, STORAGE_KEYS, subscribeStorage, writeJSON } from "
 /*
   Sessão da conta e o "pra onde voltar" depois de entrar.
 
-  A conta só libera o PDF: o plano continua no navegador, com ou sem ela. Por
+  A conta libera o PDF e a carteira de investimentos (que mora na API); o
+  plano continua no navegador, com ou sem ela. Por
   isso a sessão é pequena ({ accessToken, expiresAt, email }), mora no
   localStorage via @/lib/storage e é SEMPRE lida por lerSessao(), que confere a
   forma e o vencimento — um valor estranho ou vencido conta como deslogado.

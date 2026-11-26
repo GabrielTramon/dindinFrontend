@@ -48,6 +48,8 @@ export function SiteHeader() {
             <NavLink href="/#como-funciona">Como funciona</NavLink>
             <NavLink href="/calculadoras/juros-compostos">Juros compostos</NavLink>
             <NavLink href="/plano">Montar meu plano</NavLink>
+            {/* "Carteira", não "Investimentos": com o nome longo a linha transborda 6px em 768 */}
+            <NavLink href="/investimentos">Carteira</NavLink>
           </nav>
 
           {/* o canto: tema e conta, separados das páginas */}

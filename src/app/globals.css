@@ -1285,3 +1285,54 @@ html.theme-fallback *::after {
     transition: none !important;
   }
 }
+
+/* ---------- investimentos: os gráficos da carteira ---------- */
+
+/*
+  A linha do gráfico de evolução se desenha da esquerda pra direita ao entrar
+  (o path tem pathLength="1", então 1 é o comprimento inteiro), a área surge
+  por baixo e as colunas dos meses crescem da base, em cascata (--i). Em
+  reduced-motion tudo já aparece pronto.
+*/
+@utility traco-desenha {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: traco-desenha 1100ms var(--ease-out-expo) both;
+  }
+}
+
+@utility area-surge {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: area-surge 900ms var(--ease-out-quint) 250ms both;
+  }
+}
+
+@utility grow-in-y {
+  transform-origin: bottom center;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: scale var(--duration-slow) var(--ease-out-expo);
+    transition-delay: calc(var(--i, 0) * 25ms);
+    @starting-style {
+      scale: 1 0;
+    }
+  }
+}
+
+@keyframes traco-desenha {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes area-surge {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

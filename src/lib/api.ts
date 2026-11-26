@@ -106,9 +106,12 @@ export interface DadosExportados {
 
 /* ---------- núcleo ---------- */
 
-type Metodo = "GET" | "POST" | "DELETE";
+/* `chamar`, `lerJson` e `ehObjeto` são exportados pros outros clientes da API
+   (api-investimentos.ts): mesmo tempo limite, mesmo formato de erro. */
 
-interface Pedido {
+type Metodo = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export interface Pedido {
   metodo: Metodo;
   caminho: string;
   token?: string;
@@ -121,7 +124,7 @@ function sinalComTempoLimite(): AbortSignal | undefined {
     : undefined;
 }
 
-async function chamar({ metodo, caminho, token, corpo }: Pedido): Promise<Response> {
+export async function chamar({ metodo, caminho, token, corpo }: Pedido): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (corpo !== undefined) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -170,7 +173,7 @@ function ehMapaDeTexto(valor: unknown): valor is Record<string, string> {
   );
 }
 
-async function lerJson<T>(resposta: Response, valido: (valor: unknown) => valor is T): Promise<T> {
+export async function lerJson<T>(resposta: Response, valido: (valor: unknown) => valor is T): Promise<T> {
   let corpo: unknown;
   try {
     corpo = await resposta.json();
@@ -181,7 +184,7 @@ async function lerJson<T>(resposta: Response, valido: (valor: unknown) => valor 
   return corpo;
 }
 
-function ehObjeto(valor: unknown): valor is Record<string, unknown> {
+export function ehObjeto(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === "object" && valor !== null;
 }
 

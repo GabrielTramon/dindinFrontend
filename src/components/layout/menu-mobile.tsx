@@ -39,6 +39,7 @@ const PAGINAS: readonly Pagina[] = [
   { href: "/#como-funciona", label: "Como funciona" },
   { href: "/calculadoras/juros-compostos", label: "Juros compostos" },
   { href: "/plano", label: "Montar meu plano" },
+  { href: "/investimentos", label: "Carteira de investimentos" },
 ];
 const MEU_PLANO: Pagina = { href: "/plano/resultado", label: "Meu plano" };
 
