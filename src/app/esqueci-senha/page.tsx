@@ -3,6 +3,7 @@ import { EsqueciSenha } from "@/components/conta/esqueci-senha";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/motion/page-transition";
 import { ToastProvider } from "@/components/ui/toast";
+import { MolduraConta } from "@/components/conta/moldura-conta";
 
 /*
   /esqueci-senha — o e-mail da conta → "Confira seu e-mail". O link que chega
@@ -20,9 +21,9 @@ export default function EsqueciSenhaPage() {
       <SiteHeader />
       <PageTransition>
         <main className="flex-1 py-12 sm:py-20">
-          <div className="mx-auto w-full max-w-xl px-4 sm:px-6">
+          <MolduraConta>
             <EsqueciSenha />
-          </div>
+          </MolduraConta>
         </main>
       </PageTransition>
     </ToastProvider>

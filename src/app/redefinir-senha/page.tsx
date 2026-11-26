@@ -3,6 +3,7 @@ import { RedefinirSenha } from "@/components/conta/redefinir-senha";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/motion/page-transition";
 import { ToastProvider } from "@/components/ui/toast";
+import { MolduraConta } from "@/components/conta/moldura-conta";
 
 /*
   /redefinir-senha#token=… — o link "Criar uma senha nova" do e-mail. O token
@@ -23,9 +24,9 @@ export default function RedefinirSenhaPage() {
       <SiteHeader />
       <PageTransition>
         <main className="flex-1 py-12 sm:py-20">
-          <div className="mx-auto w-full max-w-xl px-4 sm:px-6">
+          <MolduraConta>
             <RedefinirSenha />
-          </div>
+          </MolduraConta>
         </main>
       </PageTransition>
     </ToastProvider>

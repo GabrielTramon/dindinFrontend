@@ -38,9 +38,10 @@ export function SiteHeader() {
             href="/"
             transitionTypes={["nav-back"]}
             aria-label="dindin — início"
-            className="press -mx-2 mr-auto inline-flex min-h-11 shrink-0 items-center rounded-full px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            className="press group/marca -mx-2 mr-auto inline-flex min-h-11 shrink-0 items-center rounded-full px-2 outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            <Logo />
+            {/* a marca dá um pulinho (mola) quando apontada */}
+            <Logo markClassName="transition-[rotate,translate] duration-(--duration-enter) ease-spring group-hover/marca:-translate-y-0.5 group-hover/marca:-rotate-8 motion-reduce:transition-none" />
           </Link>
 
           <nav aria-label="Principal" className="hidden items-center gap-1 md:flex">
@@ -57,6 +58,8 @@ export function SiteHeader() {
             <MenuMobile className="md:hidden" />
           </div>
         </div>
+        {/* a linha que enche conforme a página rola (só CSS; sem suporte ou com reduced-motion, some) */}
+        <span aria-hidden="true" className="progresso-rolagem" />
       </header>
     </>
   );

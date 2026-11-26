@@ -6,6 +6,9 @@ import { Logo } from "@/components/brand/logo";
   financeiro — não é enfeite, é o limite regulatório do produto. E os caminhos
   pras ferramentas abertas (o plano e a calculadora), à vista no fim de toda
   página (no celular, o cabeçalho guarda os links dentro do menu).
+
+  Um fio em degradê no topo (some nas pontas) separa o rodapé sem pesar; o
+  "© ano" fica numa faixa própria embaixo.
 */
 
 const LINK =
@@ -15,10 +18,12 @@ export function SiteFooter() {
   const ano = new Date().getFullYear();
 
   return (
-    <footer className="mt-auto border-t border-border">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6 md:flex-row md:items-start md:justify-between">
-        <div className="grid gap-3">
-          <Logo markClassName="size-5" wordClassName="text-base" />
+    <footer className="mt-auto">
+      <div aria-hidden="true" className="h-px bg-linear-to-r from-transparent via-border-strong to-transparent" />
+      <div className="mx-auto grid w-full max-w-5xl gap-6 px-4 py-10 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] md:gap-12">
+        <div className="grid content-start gap-2">
+          <Logo markClassName="size-6" wordClassName="text-lg" />
+          <p className="text-sm text-ink-2">Seu salário, com um plano.</p>
           <nav aria-label="Ferramentas" className="-ml-2 flex flex-wrap gap-x-1 text-sm">
             <Link href="/plano" className={LINK}>
               Montar meu plano
@@ -29,14 +34,15 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           Conteúdo educacional sobre organização financeira. O dindin não recomenda produtos,
           bancos, corretoras ou investimentos específicos e não substitui um profissional. Seu
           plano fica só no seu navegador. A conta, se você criar, guarda só o seu e-mail e a senha
           protegida (nunca em texto).
         </p>
-
-        <p className="text-xs text-muted-foreground tnum">© {ano} dindin</p>
+      </div>
+      <div className="border-t border-border/60">
+        <p className="mx-auto w-full max-w-5xl px-4 py-4 text-xs text-muted-foreground tnum sm:px-6">© {ano} dindin</p>
       </div>
     </footer>
   );

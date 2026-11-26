@@ -9,7 +9,8 @@ import { Reveal } from "@/components/motion/reveal";
   destaque porque é onde a maioria começa — e onde mais se erra.
   Os degraus entram em cascata ao rolar e, a partir de sm, cada um recua
   0.75rem a mais (escada-degrau); a barra warn do destaque acende de cima
-  pra baixo 300ms depois (mark-warn).
+  pra baixo 300ms depois (mark-warn). Nos outros, um fio esmeralda se acende
+  conforme o degrau entra na tela (escada-luz): o dinheiro descendo a escada.
 */
 
 const DEGRAUS: Degrau[] = [0, 1, 2, 3, 4];
@@ -46,12 +47,15 @@ export function OrdemCerta() {
                 i={degrau}
                 key={degrau}
                 className={cn(
-                  "escada-degrau grid grid-cols-[2.5rem_1fr] gap-x-3 rounded-lg border-t py-5 pl-4 transition-[background-color] duration-(--duration-base) last:border-b hover:bg-accent motion-reduce:transition-none",
-                  destaque && "mark-warn",
+                  "escada-degrau group/degrau grid grid-cols-[2.75rem_1fr] gap-x-3 rounded-2xl border-t py-5 pr-3 pl-4 transition-[background-color] duration-(--duration-base) last:border-b hover:bg-accent/70 motion-reduce:transition-none",
+                  destaque ? "mark-warn" : "escada-luz",
                 )}
               >
                 <span
-                  className={cn("tnum pt-1 text-sm text-muted-foreground", destaque && "text-warn")}
+                  className={cn(
+                    "mt-0.5 inline-flex h-7 w-10 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground tnum transition-colors duration-(--duration-base) group-hover/degrau:bg-primary group-hover/degrau:text-primary-foreground",
+                    destaque && "bg-warn-soft text-warn group-hover/degrau:bg-warn",
+                  )}
                 >
                   {String(degrau).padStart(2, "0")}
                 </span>

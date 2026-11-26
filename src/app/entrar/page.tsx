@@ -3,6 +3,7 @@ import { Entrar } from "@/components/conta/entrar";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/motion/page-transition";
 import { ToastProvider } from "@/components/ui/toast";
+import { MolduraConta } from "@/components/conta/moldura-conta";
 
 /*
   /entrar — e-mail e senha. Também abre o link "Confirme seu e-mail" que o
@@ -22,9 +23,9 @@ export default function EntrarPage() {
       <SiteHeader />
       <PageTransition>
         <main className="flex-1 py-12 sm:py-20">
-          <div className="mx-auto w-full max-w-xl px-4 sm:px-6">
+          <MolduraConta>
             <Entrar />
-          </div>
+          </MolduraConta>
         </main>
       </PageTransition>
     </ToastProvider>

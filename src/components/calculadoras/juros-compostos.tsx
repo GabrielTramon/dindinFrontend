@@ -202,7 +202,10 @@ export function CalculadoraJurosCompostos() {
         </form>
 
         {/* o resultado, logo embaixo dos campos */}
-        <section aria-labelledby="jc-resultado-titulo" className="min-w-0 rounded-3xl border bg-card p-5 shadow-card sm:p-7">
+        <section
+          aria-labelledby="jc-resultado-titulo"
+          className="surface-hero min-w-0 rounded-3xl border border-border/70 p-5 sm:p-7"
+        >
           <div className="flex min-w-0 items-center justify-between gap-3">
             <h2 id="jc-resultado-titulo" className="eyebrow">
               {temConta ? `Valor final em ${formatMeses(meses)}` : "Resultado"}
@@ -231,7 +234,7 @@ export function CalculadoraJurosCompostos() {
               className="mt-2 grid min-w-0 gap-x-10 gap-y-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"
             >
               {/* o número de destaque: algarismos proporcionais (tnum só em coluna) */}
-              <p className="text-4xl font-extrabold tracking-tight [overflow-wrap:anywhere] text-foreground sm:text-5xl">
+              <p className="number-glow text-4xl font-extrabold tracking-tighter [overflow-wrap:anywhere] text-primary sm:text-5xl">
                 <CountUp value={resultado.final} />
               </p>
               <dl className="grid grid-cols-2 gap-4 md:gap-x-10">

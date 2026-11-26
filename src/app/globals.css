@@ -153,6 +153,15 @@
   --spot: color-mix(in oklch, var(--primary) 9%, transparent);
   --shimmer: color-mix(in oklch, var(--foreground) 9%, transparent);
   --grain-opacity: 0.035;
+  /* a luz de fundo de toda página (body::before) e a grade de pontos (body::after) */
+  --aurora-1: color-mix(in oklch, var(--primary) 9%, transparent);
+  --aurora-2: color-mix(in oklch, var(--chart-3) 12%, transparent);
+  --dot: color-mix(in oklch, var(--foreground) 9%, transparent);
+  /* o fio de luz no topo do botão principal e o brilho que atravessa no hover */
+  --cta-highlight: color-mix(in oklch, var(--primary-foreground) 22%, transparent);
+  --cta-sheen: color-mix(in oklch, var(--primary-foreground) 26%, transparent);
+  /* o grifo de marca-texto do título da home */
+  --marca: color-mix(in oklch, var(--primary) 18%, transparent);
 
   --elev-card: 0 1px 2px var(--shade-4), 0 8px 24px -12px color-mix(in oklch, var(--primary) 16%, transparent);
   --elev-card-hover: 0 2px 4px var(--shade-6), 0 16px 40px -16px color-mix(in oklch, var(--primary) 28%, transparent);
@@ -223,6 +232,13 @@
   --spot: color-mix(in oklch, var(--primary) 13%, transparent);
   --shimmer: color-mix(in oklch, var(--foreground) 10%, transparent);
   --grain-opacity: 0.06;
+  --aurora-1: color-mix(in oklch, var(--primary) 13%, transparent);
+  --aurora-2: color-mix(in oklch, var(--brand-block) 55%, transparent);
+  --dot: color-mix(in oklch, var(--foreground) 7%, transparent);
+  /* no escuro o texto do botão é escuro: o fio e o brilho vêm do foreground (claro) */
+  --cta-highlight: color-mix(in oklch, var(--foreground) 30%, transparent);
+  --cta-sheen: color-mix(in oklch, var(--foreground) 34%, transparent);
+  --marca: color-mix(in oklch, var(--primary) 30%, transparent);
 
   /* no escuro a sombra é preta + fio interno claro; o halo esmeralda entra no hover */
   --elev-card: inset 0 1px 0 color-mix(in oklch, var(--foreground) 4%, transparent), 0 10px 30px -14px rgb(0 0 0 / 0.7);
@@ -326,6 +342,37 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /*
+    A luz de fundo de toda página, presa na janela (não rola): duas manchas
+    esmeralda no alto (::before) e uma grade de pontos fina que some pra baixo
+    (::after). Atrás de tudo (z -1), sem pegar clique. O fundo do body vai pro
+    canvas, então as duas ficam por cima dele e por baixo do conteúdo.
+  */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  body::before {
+    background:
+      radial-gradient(46rem 28rem at 8% -8rem, var(--aurora-1), transparent 70%),
+      radial-gradient(40rem 26rem at 96% -6rem, var(--aurora-2), transparent 72%);
+  }
+  body::after {
+    background-image: radial-gradient(circle at 1px 1px, var(--dot) 1px, transparent 0);
+    background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(70rem 30rem at 50% -4rem, #000, transparent 75%);
+    mask-image: radial-gradient(70rem 30rem at 50% -4rem, #000, transparent 75%);
+  }
+  ::selection {
+    background-color: color-mix(in oklch, var(--primary) 24%, transparent);
+  }
+  html {
+    scrollbar-color: var(--border-strong) transparent;
   }
   h1,
   h2,
@@ -499,21 +546,47 @@
   }
 }
 
-/* estados do botão principal; a transição é do `press` (nunca os dois declaram transition) */
+/*
+  Estados do botão principal; a transição é do `press` (nunca os dois declaram
+  transition). Um fio de luz no topo (inset) dá volume sem gradiente no fundo, e
+  no hover um brilho atravessa o botão uma vez (::after, só translate).
+*/
 @utility glow-cta {
-  box-shadow: var(--elev-cta);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow: var(--elev-cta), inset 0 1px 0 var(--cta-highlight);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 30%, var(--cta-sheen) 50%, transparent 70%);
+    translate: -120% 0;
+  }
   @media (hover: hover) {
     &:hover {
-      box-shadow: var(--elev-cta-hover);
+      box-shadow: var(--elev-cta-hover), inset 0 1px 0 var(--cta-highlight);
       translate: 0 -1px;
+    }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover::after {
+      translate: 120% 0;
+      transition: translate 900ms var(--ease-out-quint);
     }
   }
   &:active {
     translate: 0 0;
   }
-  &:disabled {
+  &:disabled,
+  &[aria-disabled="true"] {
     box-shadow: none;
     translate: 0 0;
+    &::after {
+      display: none;
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     &:hover {
@@ -844,6 +917,173 @@
 /* header ancorado nas transições de rota; neutralizado durante o círculo do tema */
 @utility vt-header {
   view-transition-name: site-header;
+}
+
+/* ---------- acabamento do site ---------- */
+
+/*
+  A linha fina embaixo do cabeçalho que enche conforme a página rola. É
+  animação ligada à rolagem (scroll-driven, sem JS): só onde o navegador
+  suporta e sem reduced-motion; fora disso, não aparece. Página que não rola
+  não tem linha.
+*/
+@utility progresso-rolagem {
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--primary), var(--chart-3));
+  transform-origin: left center;
+  scale: 0 1;
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation-name: grow-x;
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+
+/*
+  Cartão que inclina de leve na direção do ponteiro (desktop). --px/--py (0 a
+  1) são escritos pelo SpotlightTracker junto com --mx/--my, então o cartão
+  precisa de data-spotlight. Sem hover ou com reduced-motion, fica reto. Já
+  traz a transição da sombra e da borda (glow-card), pra uma não apagar a outra.
+*/
+@utility tilt {
+  transition:
+    transform 600ms var(--ease-out-expo),
+    box-shadow var(--duration-base) var(--ease-out-expo),
+    border-color var(--duration-base) var(--ease-out-expo);
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    &:hover {
+      transform: perspective(1100px) rotateX(calc((0.5 - var(--py, 0.5)) * 6deg))
+        rotateY(calc((var(--px, 0.5) - 0.5) * 8deg));
+      transition-duration: 180ms, var(--duration-base), var(--duration-base);
+    }
+  }
+}
+
+/*
+  O preenchimento de uma barra de andamento (as perguntas): esmeralda que clareia
+  na ponta e um brilho que atravessa de vez em quando (passa em 1,4s e descansa
+  o resto dos 4,2s), pra barra parecer viva sem chamar atenção.
+*/
+@keyframes barra-viva {
+  0% {
+    translate: -100% 0;
+  }
+  33%,
+  100% {
+    translate: 250% 0;
+  }
+}
+@utility barra-viva {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--primary), color-mix(in oklch, var(--primary) 70%, var(--chart-3)));
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 40%;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--cta-sheen), transparent);
+    translate: -100% 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::after {
+      animation: barra-viva 4.2s var(--ease-out-quint) 1.2s infinite;
+    }
+  }
+}
+
+/* sobe e desce devagar, pra sempre (selos em volta do exemplo); --i desencontra um do outro */
+@keyframes flutua {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+@utility flutua {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: flutua 7s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * -2.3s);
+  }
+}
+
+/*
+  Grifo de marca-texto que se pinta da esquerda pra direita embaixo de uma
+  palavra, depois que ela subiu (Palavras com `marcar`). Fica no span mais de
+  dentro: o do meio já tem a animação de subir.
+*/
+@keyframes marca-texto {
+  from {
+    background-size: 0% 0.3em;
+  }
+  to {
+    background-size: 100% 0.3em;
+  }
+}
+@utility marca-texto {
+  background-image: linear-gradient(var(--marca), var(--marca));
+  background-repeat: no-repeat;
+  /* a faixa atravessa a linha de base: metade sobre as letras, metade embaixo */
+  background-position: 0 80%;
+  background-size: 100% 0.3em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: marca-texto 900ms var(--ease-out-expo) calc(var(--i, 0) * var(--stagger-words, 40ms) + 650ms) both;
+  }
+}
+
+/*
+  A luz que desce a escada da home: um fio esmeralda na borda esquerda de cada
+  degrau que enche de cima pra baixo conforme o degrau entra na tela (view
+  timeline, sem JS). Usa ::after — o ::before é do mark-warn.
+*/
+@utility escada-luz {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0.75rem auto 0.75rem 0;
+    width: 2px;
+    border-radius: 9999px;
+    background: linear-gradient(to bottom, var(--primary), color-mix(in oklch, var(--primary) 20%, transparent));
+    transform-origin: top center;
+    scale: 1 0;
+    opacity: 0;
+  }
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      &::after {
+        animation-name: escada-luz;
+        animation-duration: auto;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 30% cover 45%;
+      }
+    }
+  }
+}
+@keyframes escada-luz {
+  from {
+    scale: 1 0;
+    opacity: 0;
+  }
+  to {
+    scale: 1 1;
+    opacity: 1;
+  }
 }
 
 /* ---------- tela do plano ---------- */

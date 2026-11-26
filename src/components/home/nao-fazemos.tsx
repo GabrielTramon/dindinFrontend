@@ -3,8 +3,9 @@ import { Reveal } from "@/components/motion/reveal";
 import { XDraw } from "@/components/ui/drawn-icon";
 
 /*
-  O que o dindin não faz é parte do produto. Lista simples, sem card.
-  Os itens entram em cascata ao rolar e o X se desenha quando revelado.
+  O que o dindin não faz é parte do produto. Três cartões leves lado a lado
+  (um embaixo do outro no celular), com o X num círculo warn. Os itens entram
+  em cascata ao rolar e o X se desenha quando revelado.
 */
 
 const ITENS = [
@@ -27,14 +28,19 @@ export function NaoFazemos() {
     <Secao labelledBy="nao-fazemos-titulo">
       <TituloSecao id="nao-fazemos-titulo">O que o dindin não faz</TituloSecao>
 
-      <ul className="mt-8 max-w-2xl space-y-6">
+      <ul className="mt-8 grid gap-4 md:grid-cols-3">
         {ITENS.map((item, i) => (
-          <Reveal as="li" i={i} key={item.titulo} className="flex gap-3">
-            <XDraw className="mt-1 size-5 shrink-0 text-warn" delay={i * 40} />
-            <div>
-              <h3 className="text-lg font-extrabold">{item.titulo}</h3>
-              <p className="mt-1 text-ink-2">{item.texto}</p>
-            </div>
+          <Reveal
+            as="li"
+            i={i}
+            key={item.titulo}
+            className="rounded-3xl border border-border/70 bg-card/60 p-6"
+          >
+            <span className="flex size-10 items-center justify-center rounded-full bg-warn-soft">
+              <XDraw className="size-5 text-warn" delay={i * 40} />
+            </span>
+            <h3 className="mt-4 text-lg font-extrabold tracking-tight">{item.titulo}</h3>
+            <p className="mt-1.5 text-ink-2">{item.texto}</p>
           </Reveal>
         ))}
       </ul>
