@@ -14,8 +14,9 @@ import { FormCriarConta, FormEntrar, type RetornoFixo } from "./form-conta";
 
 /*
   A gaveta que o "Baixar PDF" abre pra quem não entrou (ou cuja sessão o
-  servidor recusou). Diz ANTES de pedir o e-mail que o PDF chega na próxima
-  atualização (enxerto do júri): ninguém cria conta esperando um arquivo que não vem.
+  servidor recusou). Diz ANTES de pedir o e-mail o que o PDF traz e que ele é
+  montado no navegador (src/lib/pdf.ts): a conta libera o download, o plano não
+  vai pro servidor.
 
   Duas abas, sem sair da tela: "Criar conta" e "Já tenho conta" (Tabs do
   base-ui: setas trocam de aba, a pílula desliza; em reduced-motion só troca).
@@ -115,7 +116,7 @@ export function ConviteConta({
     ? null
     : esperandoConfirmacao
       ? "Falta só confirmar o e-mail: a conta passa a valer no link que mandamos."
-      : "O PDF do plano chega na próxima atualização do dindin. Com a conta pronta, ele libera aqui sozinho.";
+      : "O PDF traz o plano inteiro, pra guardar ou imprimir. Ele é montado aqui no seu navegador: o plano não vai pro servidor.";
 
   return (
     <Drawer

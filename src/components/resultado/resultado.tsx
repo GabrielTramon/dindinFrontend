@@ -7,6 +7,7 @@ import {
   cartaoDaMeta,
   gerarPlano,
   respostaDoPlano,
+  tiposDeVale,
   validarPerfil,
   type Perfil,
 } from "@/domain";
@@ -19,6 +20,7 @@ import { Divisor } from "./divisor";
 import { JaGuardado } from "./ja-guardado";
 import { EstadoVazio } from "./estado-vazio";
 import { Resposta, RespostaDeCorte } from "./resposta";
+import { SeuVale } from "./seu-vale";
 import { SimuladorTempo } from "./simulador-tempo";
 import { Skeleton } from "./skeleton";
 import { usarOrganizacao } from "./usar-organizacao";
@@ -130,9 +132,10 @@ function PlanoCompleto({ perfil }: { perfil: Perfil }) {
     [plano, perfil.meta, projecaoMeta, ritmo.simulacoes, grupos, hoje],
   );
 
+  // o PDF diz o mesmo que a tela: leva a resposta, o caminho e a meta já calculados aqui
   const entradaPdf = useMemo<DadosDoPlanoPdf>(
-    () => ({ perfil, plano, grupos, organizacao: uso.organizacao, hoje }),
-    [perfil, plano, grupos, uso.organizacao, hoje],
+    () => ({ perfil, plano, grupos, organizacao: uso.organizacao, resposta, marcos, cartaoMeta, hoje }),
+    [perfil, plano, grupos, uso.organizacao, resposta, marcos, cartaoMeta, hoje],
   );
 
   // a aba aberta; "Por quê?" e os outros atalhos pros detalhes trocam pra "detalhes"
@@ -179,6 +182,12 @@ function PlanoCompleto({ perfil }: { perfil: Perfil }) {
                 dividir: (
                   <div className="space-y-8">
                     <Divisor plano={plano} perfil={perfil} uso={uso} ritmo={ritmo} />
+                    {/* o vale à vista: quanto paga das contas e quem paga cada uma (só com vale) */}
+                    {tiposDeVale(perfil.beneficios).length > 0 && perfil.gastosFixos.length > 0 && (
+                      <div className="border-t border-border/60 pt-8">
+                        <SeuVale plano={plano} perfil={perfil} />
+                      </div>
+                    )}
                     {perfil.meta && perfil.guardado > 0 && (
                       <div className="border-t border-border/60 pt-8">
                         <JaGuardado plano={plano} perfil={perfil} />

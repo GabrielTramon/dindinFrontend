@@ -34,18 +34,19 @@ import { ConviteConta, type AbaConvite } from "./convite-conta";
      - 401: a sessão sai e a gaveta abre na aba "Já tenho conta", com o e-mail
        preenchido e a linha "Sua sessão venceu. Entre de novo pra baixar.";
      - rede/5xx/429: toast "Não deu pra conferir sua conta agora…" e NÃO segue;
-     - ok: gerarPdfDoPlano (src/lib/pdf.ts). Hoje ela devolve "em-breve" e o
-       toast explica; quando devolver um arquivo, baixa aqui por object URL.
+     - ok: gerarPdfDoPlano (src/lib/pdf.ts) monta o PDF NO NAVEGADOR e ele
+       baixa aqui por object URL. Falhou a geração: toast, e o botão volta.
   3. criou conta ou entrou pela gaveta → a gaveta fecha e volta pro passo 2.
 
   Também é o destino das telas de entrar (/entrar, /criar-conta,
   /redefinir-senha → router.replace("/plano/resultado")): ao montar, mostra UMA
   vez o toast de boas-vindas que elas deixaram.
 
-  Recebe os dados do plano; a sessão ele mesmo acrescenta (a conferida).
+  Recebe os dados do plano (o que a tela já calculou); a conta só abre a porta.
 */
 
 const ID_TOAST_PDF = "pdf";
+const PDF_FALHOU = "Não deu pra montar o PDF agora. Tente de novo; se continuar, recarregue a página.";
 const SESSAO_VENCEU = "Sua sessão venceu. Entre de novo pra baixar.";
 const NAO_CONFERIU = "Não deu pra conferir sua conta agora. Tente de novo.";
 
@@ -107,22 +108,16 @@ export function BotaoPdf({ entrada }: { entrada: DadosDoPlanoPdf }) {
         return;
       }
 
-      const resultado = await gerarPdfDoPlano({ ...entrada, sessao: conferida.sessao });
-      if (resultado.tipo === "arquivo") {
-        baixarArquivo(resultado.arquivo, resultado.nome);
-      } else {
-        toast.mostrar(
-          "O PDF chega na próxima atualização do dindin. Sua conta já está pronta: quando ele chegar, é só tocar aqui.",
-          { id: ID_TOAST_PDF, duracao: 8000 },
-        );
-      }
+      const { arquivo, nome } = await gerarPdfDoPlano(entrada);
+      baixarArquivo(arquivo, nome);
+      toast.mostrar("PDF baixado. Confira na pasta de downloads.", { id: ID_TOAST_PDF });
     } catch (erro) {
-      // a geração vai poder ir ao servidor com o Bearer: 401 = sessão vencida, a pessoa entra de novo
       if (erro instanceof ApiError && erro.status === 401) {
         sair();
         abrirConvite({ email: atual.email });
       } else {
-        toast.mostrar(mensagemDeErro(erro), { id: ID_TOAST_PDF });
+        // erro de API (rede na conferência) tem frase pronta; o resto é a geração que falhou
+        toast.mostrar(erro instanceof ApiError ? mensagemDeErro(erro) : PDF_FALHOU, { id: ID_TOAST_PDF });
       }
     } finally {
       gerandoRef.current = false;
