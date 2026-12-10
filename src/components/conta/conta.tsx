@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { CampoSenha } from "./campo-senha";
 import { baixarArquivo, deixarRecado, fraseDeEntrada, mensagemDeErro, mesEAno, useHidratado, useTemPlano } from "./comum";
 import { ReenviarConfirmacao } from "./confirmar-email";
+import { SecaoAlerta } from "./secao-alerta";
 import { Acoes, PainelEntrar, Texto, Titulo } from "./entrar";
 import {
   DICA_SENHA,
@@ -275,13 +276,17 @@ export function Conta() {
         onSessaoVencida={perdeuSessao}
       />
 
+      {/* só aparece pra conta liberada no servidor (ver secao-alerta.tsx) */}
+      <SecaoAlerta token={sessao.accessToken} />
+
       <section aria-labelledby="seus-dados" className="grid gap-3 border-t pt-6">
         <h2 id="seus-dados" className="eyebrow">
           Seus dados
         </h2>
         <p className="text-sm text-pretty text-muted-foreground">
           O dindin guarda o seu e-mail, a senha protegida (nunca em texto), quando a conta foi criada e os
-          investimentos que você registrar. Você pode levar uma cópia ou apagar tudo.
+          investimentos que você registrar e o alerta de ações, se você criar um. Você pode levar uma cópia ou
+          apagar tudo.
         </p>
         <div className="-mx-2 flex flex-col items-start gap-1 sm:flex-row sm:items-center">
           <button
