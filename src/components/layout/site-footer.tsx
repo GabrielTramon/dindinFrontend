@@ -31,6 +31,9 @@ export function SiteFooter() {
             <Link href="/calculadoras/juros-compostos" className={LINK}>
               Calculadora de juros compostos
             </Link>
+            <Link href="/calculadoras/analise-de-acoes" className={LINK}>
+              Análise de ações
+            </Link>
           </nav>
         </div>
 

@@ -38,6 +38,7 @@ const PAGINAS: readonly Pagina[] = [
   { href: "/", label: "Início" },
   { href: "/#como-funciona", label: "Como funciona" },
   { href: "/calculadoras/juros-compostos", label: "Juros compostos" },
+  { href: "/calculadoras/analise-de-acoes", label: "Análise de ações" },
   { href: "/plano", label: "Montar meu plano" },
   { href: "/investimentos", label: "Carteira de investimentos" },
 ];

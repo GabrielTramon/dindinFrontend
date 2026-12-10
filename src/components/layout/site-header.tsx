@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 /*
   Cabeçalho do site, o mesmo em todas as páginas. A marca fica à esquerda;
   tudo o mais fica à direita, em dois blocos:
-  - as páginas (Como funciona, Juros compostos, Montar meu plano), todas com a
+  - as páginas (Como funciona, Calculadoras, Montar meu plano, Carteira), todas com a
     mesma cara de link — "Montar meu plano" inclusive: o botão preenchido do
     convite mora no corpo das páginas, não aqui;
   - depois de uma divisória, isolados no canto, o tema e a conta: dois
@@ -46,7 +46,10 @@ export function SiteHeader() {
 
           <nav aria-label="Principal" className="hidden items-center gap-1 md:flex">
             <NavLink href="/#como-funciona">Como funciona</NavLink>
-            <NavLink href="/calculadoras/juros-compostos">Juros compostos</NavLink>
+            {/* as calculadoras numa entrada só: com uma por link, a linha transbordaria em 768 */}
+            <NavLink href="/calculadoras" secao>
+              Calculadoras
+            </NavLink>
             <NavLink href="/plano">Montar meu plano</NavLink>
             {/* "Carteira", não "Investimentos": com o nome longo a linha transborda 6px em 768 */}
             <NavLink href="/investimentos">Carteira</NavLink>
