@@ -17,10 +17,14 @@ export const NOME_DO_OBJETIVO: Record<Objetivo, string> = {
   valorizacao: "Valorização",
 };
 
+/** o alerta só oferece 30 dias, 3 meses e 1 ano (a varredura não pede a série de anos); os outros nomes estão aqui pelo tipo */
 export const NOME_DO_PERIODO: Record<PeriodoDoPreco, string> = {
   "30d": "30 dias",
   "3m": "3 meses",
   "1a": "1 ano",
+  "5a": "5 anos",
+  "10a": "10 anos",
+  tudo: "toda a história",
 };
 
 /** os nomes do veredito da calculadora */

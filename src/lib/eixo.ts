@@ -16,3 +16,24 @@ export function marcasDoEixo(maximo: number, alvo = 4): number[] {
   const divisoes = Math.ceil(arredondar(maximo / passo, 6));
   return Array.from({ length: divisoes + 1 }, (_, i) => arredondar(i * passo, 2));
 }
+
+/**
+ * As marcas de um eixo que NÃO começa no zero (o preço de uma ação, numa
+ * linha): números redondos de um pouco abaixo de `minimo` até um pouco acima
+ * de `maximo`, com umas `alvo` divisões. [20, 25, 30, 35] pra 21,4 a 33,9.
+ */
+export function marcasEntre(minimo: number, maximo: number, alvo = 4): number[] {
+  if (!Number.isFinite(minimo) || !Number.isFinite(maximo)) return [0];
+  if (maximo <= minimo) {
+    // linha reta: uma folga em volta, pra ela não colar na borda
+    const folga = Math.abs(minimo) * 0.05 || 1;
+    return marcasEntre(minimo - folga, maximo + folga, alvo);
+  }
+  const bruto = (maximo - minimo) / Math.max(1, alvo);
+  const potencia = 10 ** Math.floor(Math.log10(bruto));
+  const passo = [1, 2, 2.5, 5, 10].map((m) => m * potencia).find((p) => p >= bruto) ?? 10 * potencia;
+  const de = Math.floor(arredondar(minimo / passo, 6)) * passo;
+  const ate = Math.ceil(arredondar(maximo / passo, 6)) * passo;
+  const divisoes = Math.round((ate - de) / passo);
+  return Array.from({ length: divisoes + 1 }, (_, i) => arredondar(de + i * passo, 6));
+}

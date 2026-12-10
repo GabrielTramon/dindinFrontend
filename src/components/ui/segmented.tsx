@@ -20,6 +20,11 @@ import { cn } from "@/lib/utils";
 interface Opcao<T> {
   value: T;
   label: string;
+  /**
+   * o nome curto, pro celular (abaixo de 640px), quando são muitas opções pra
+   * caber na linha ("10a" no lugar de "10 anos"); o leitor de tela ouve o label
+   */
+  curto?: string;
 }
 
 interface SegmentedProps<T extends string> {
@@ -82,9 +87,21 @@ export function Segmented<T extends string>({
             />
             <label
               htmlFor={id}
-              className="flex min-w-0 flex-1 cursor-pointer items-center justify-center px-4 text-sm font-bold whitespace-nowrap text-ink-2 transition-colors duration-(--duration-base) select-none hover:text-foreground peer-checked:text-primary-foreground motion-reduce:transition-none"
+              className={cn(
+                "flex min-w-0 flex-1 cursor-pointer items-center justify-center text-sm font-bold whitespace-nowrap text-ink-2 transition-colors duration-(--duration-base) select-none hover:text-foreground peer-checked:text-primary-foreground motion-reduce:transition-none",
+                o.curto ? "px-1 sm:px-4" : "px-4",
+              )}
             >
-              {o.label}
+              {o.curto ? (
+                <>
+                  <span aria-hidden="true" className="sm:hidden">
+                    {o.curto}
+                  </span>
+                  <span className="max-sm:sr-only">{o.label}</span>
+                </>
+              ) : (
+                o.label
+              )}
             </label>
           </div>
         );

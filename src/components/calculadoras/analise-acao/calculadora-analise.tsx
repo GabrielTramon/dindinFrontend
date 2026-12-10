@@ -4,16 +4,24 @@ import { Check, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ctaClasses } from "@/components/layout/cta-link";
 import { Segmented } from "@/components/ui/segmented";
+import { dataNoFuso } from "@/domain";
 import type { DadosDaAcao } from "@/lib/cotacao-b3";
 import { formatarDecimal, lerDecimal } from "@/lib/decimal";
+import {
+  pontosDoPeriodo,
+  type HistoricoDePreco,
+} from "@/lib/historico-de-preco";
 import type { JurosDeReferencia } from "@/lib/juros-bcb";
 import { cn } from "@/lib/utils";
 import { BuscaPorCodigo, useBuscaDeCotacao } from "./busca-por-codigo";
 import { CampoDecimal } from "./campo-decimal";
+import { FiltroPorNota } from "./filtro-por-nota";
 import {
   analisarAcao,
   conferirEntrada,
   lucroNaNota,
+  PERIODOS_DE_ANOS,
+  PERIODOS_DO_PRECO,
   reguaDaVez,
   type CampoAnalise,
   type CampoDaRegua,
@@ -23,6 +31,7 @@ import {
 } from "./nota";
 import { GraficoLucro } from "./grafico-lucro";
 import { GraficoPilares } from "./grafico-pilares";
+import { GraficoPreco } from "./grafico-preco";
 import { NotaFlutuante } from "./nota-flutuante";
 import { PlacarAnalise } from "./placar-analise";
 import { camposSemDado, textosDaCotacao, textosDaFaixa } from "./preencher";
@@ -35,7 +44,9 @@ import {
   quandoFoiOPreco,
   resumoDaAnalise,
   resumoParaLeitor,
+  ROTULO_DO_PERIODO,
   TEXTO_DA_BUSCA,
+  TEXTO_DO_GRAFICO_DE_PRECO,
   TEXTO_DA_REGUA,
   TEXTO_DO_LUCRO,
   textoDoQueABuscaNaoTrouxe,
@@ -48,10 +59,20 @@ import {
   quanto ele andou), os fundamentos (P/L, ROE, dívida) e o DY. A nota se refaz
   a cada número digitado, sem botão.
 
+  Embaixo da busca, "Filtrar por nota e DY" (FiltroPorNota): a lista das
+  ações da última varredura da bolsa, com o foco e o período daqui; tocar
+  numa delas busca ela.
+
   Em cima, o atalho "Buscar pelo código" (ações da B3): a busca preenche os
   campos, que continuam abertos pra conferir e ajustar. Trocar o período
   depois da busca troca a mínima, a máxima e a valorização que ela trouxe (as
-  que a pessoa mexeu ficam como estão).
+  que a pessoa mexeu ficam como estão). Com a busca, o gráfico do preço do
+  período aparece embaixo da escolha dele (GraficoPreco), com a mínima e a
+  máxima dos campos tracejadas.
+
+  Os períodos vão de 30 dias a "Tudo" (pedido do dono, 10/12/2026: "10 anos
+  e toda a história"). Nos de anos (5, 10, Tudo) a valorização é a média ao
+  ano, e o campo diz.
 
   Nada é salvo e nenhum campo da ação vem preenchido: o dindin não sugere ação
   nem número. A conta é a de nota.ts; as frases, as de textos.ts; o que a busca
@@ -84,7 +105,12 @@ const VAZIO: Textos = {
 };
 
 /** os campos que aceitam número negativo (o resto é preço ou DY) */
-const ACEITA_NEGATIVO: ReadonlySet<CampoAnalise> = new Set(["valorizacao", "pl", "roe", "dividaEbitda"]);
+const ACEITA_NEGATIVO: ReadonlySet<CampoAnalise> = new Set([
+  "valorizacao",
+  "pl",
+  "roe",
+  "dividaEbitda",
+]);
 
 const OBJETIVOS: readonly { value: Objetivo; nome: string; frase: string }[] = [
   {
@@ -99,12 +125,22 @@ const OBJETIVOS: readonly { value: Objetivo; nome: string; frase: string }[] = [
   },
 ];
 
+/** o nome no celular: seis opções de "10 anos" não cabem na linha */
+const CURTO: Record<PeriodoDoPreco, string> = {
+  "30d": "30d",
+  "3m": "3m",
+  "1a": "1a",
+  "5a": "5a",
+  "10a": "10a",
+  tudo: "Tudo",
+};
+
 // do menor pro maior, como toda escolha de período do site
-const PERIODOS: readonly { value: PeriodoDoPreco; label: string }[] = [
-  { value: "30d", label: NOME_DO_PERIODO["30d"] },
-  { value: "3m", label: NOME_DO_PERIODO["3m"] },
-  { value: "1a", label: NOME_DO_PERIODO["1a"] },
-];
+const PERIODOS = PERIODOS_DO_PRECO.map((p) => ({
+  value: p,
+  label: ROTULO_DO_PERIODO[p],
+  curto: CURTO[p],
+}));
 
 type TextosDaRegua = Record<CampoDaRegua, string>;
 
@@ -116,25 +152,34 @@ function reguaDoBancoCentral(juros: JurosDeReferencia): TextosDaRegua {
   };
 }
 
-export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) {
+export function CalculadoraAnaliseAcao({
+  juros,
+}: {
+  juros: JurosDeReferencia;
+}) {
   const [objetivo, setObjetivo] = useState<Objetivo>("dividendos");
   const [banco, setBanco] = useState(false);
   const [periodo, setPeriodo] = useState<PeriodoDoPreco>("1a");
   const [textos, setTextos] = useState<Textos>(VAZIO);
   const deHoje = useMemo(() => reguaDoBancoCentral(juros), [juros]);
   const [textosDaRegua, setTextosDaRegua] = useState<TextosDaRegua>(deHoje);
-  // a última ação que a busca trouxe, e quando
-  const [cotacao, setCotacao] = useState<{ dados: DadosDaAcao; em: Date } | null>(null);
+  // a última ação que a busca trouxe, o histórico do gráfico e quando
+  const [cotacao, setCotacao] = useState<{
+    dados: DadosDaAcao;
+    historico: HistoricoDePreco | null;
+    em: Date;
+  } | null>(null);
 
-  const busca = useBuscaDeCotacao((dados) => {
-    setCotacao({ dados, em: new Date() });
+  const busca = useBuscaDeCotacao((dados, historico) => {
+    setCotacao({ dados, historico, em: new Date() });
     // tudo de novo: o que a busca não trouxe fica vazio, nunca o número da ação anterior
     setTextos(textosDaCotacao(dados, periodo));
     setBanco(dados.bancoOuSeguradora ?? false);
   });
 
   const entrada = useMemo<EntradaAnalise>(() => {
-    const ler = (c: CampoAnalise) => lerDecimal(textos[c], { negativo: ACEITA_NEGATIVO.has(c) });
+    const ler = (c: CampoAnalise) =>
+      lerDecimal(textos[c], { negativo: ACEITA_NEGATIVO.has(c) });
     return {
       objetivo,
       bancoOuSeguradora: banco,
@@ -158,7 +203,10 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
 
   const { faltam, erros } = conferirEntrada(entrada);
   const resultado = useMemo(() => analisarAcao(entrada), [entrada]);
-  const resumo = useMemo(() => (resultado ? resumoDaAnalise(entrada, resultado) : null), [entrada, resultado]);
+  const resumo = useMemo(
+    () => (resultado ? resumoDaAnalise(entrada, resultado) : null),
+    [entrada, resultado],
+  );
 
   const vazio = Object.values(textos).every((t) => t === "");
 
@@ -175,13 +223,15 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
   const regua = reguaDaVez(entrada);
   // o gráfico aparece com o histórico, mesmo antes de a nota sair (falta campo)
   const lucro = useMemo(() => lucroNaNota(entrada.lucros), [entrada.lucros]);
-  const mexeuNaRegua = textosDaRegua.cdi !== deHoje.cdi || textosDaRegua.ipca !== deHoje.ipca;
+  const mexeuNaRegua =
+    textosDaRegua.cdi !== deHoje.cdi || textosDaRegua.ipca !== deHoje.ipca;
 
   function campoDaRegua(c: CampoDaRegua) {
     return {
       id: `aa-${c}`,
       value: textosDaRegua[c],
-      onChange: (t: string) => setTextosDaRegua((atual) => ({ ...atual, [c]: t })),
+      onChange: (t: string) =>
+        setTextosDaRegua((atual) => ({ ...atual, [c]: t })),
       erro: erros[c],
       negativo: c === "ipca",
     };
@@ -217,7 +267,9 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
         TEXTO_DA_BUSCA.confira,
         // o que ela já preencheu à mão sai do aviso
         textoDoQueABuscaNaoTrouxe(
-          camposSemDado(cotacao.dados, { periodo, objetivo, banco }).filter((c) => textos[c] === ""),
+          camposSemDado(cotacao.dados, { periodo, objetivo, banco }).filter(
+            (c) => textos[c] === "",
+          ),
         ),
         cotacao.dados.bancoOuSeguradora && banco ? TEXTO_DA_BUSCA.banco : null,
         cotacao.dados.lucros ? null : TEXTO_DO_LUCRO.naoVeioNaBusca,
@@ -225,18 +277,61 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
     : [];
 
   const nomePeriodo = NOME_DO_PERIODO[periodo];
+  const aoAno = PERIODOS_DE_ANOS.has(periodo);
+
+  // o gráfico do período: termina no preço da busca, no dia (de Brasília) em que a bolsa o registrou
+  const grafico = useMemo(() => {
+    if (!cotacao) return null;
+    const { dados, historico, em } = cotacao;
+    const dia = dataNoFuso(dados.precoEm ? new Date(dados.precoEm) : em);
+    const pontos = historico
+      ? pontosDoPeriodo(historico, periodo, { preco: dados.preco, dia })
+      : null;
+    return {
+      pontos,
+      desde:
+        periodo === "tudo"
+          ? (dados.periodos.tudo?.desde ?? pontos?.[0]?.[0] ?? null)
+          : null,
+      semGrafico: TEXTO_DO_GRAFICO_DE_PRECO.semGrafico(
+        periodo,
+        historico?.semanal?.[0]?.[0] ?? null,
+      ),
+    };
+  }, [cotacao, periodo]);
 
   return (
     <div className="grid min-w-0 gap-12">
       <div className="grid min-w-0 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-12">
         <div className="grid min-w-0 gap-10">
-          <BuscaPorCodigo busca={busca} linhas={linhasDaBusca} />
+          <BuscaPorCodigo
+            busca={busca}
+            linhas={linhasDaBusca}
+            extra={
+              <FiltroPorNota
+                objetivo={objetivo}
+                periodo={periodo}
+                onEscolher={(codigo) => void busca.buscar(codigo)}
+              />
+            }
+          />
 
-          <form noValidate onSubmit={(e) => e.preventDefault()} aria-label="Dados da ação" className="grid min-w-0 gap-10">
+          <form
+            noValidate
+            onSubmit={(e) => e.preventDefault()}
+            aria-label="Dados da ação"
+            className="grid min-w-0 gap-10"
+          >
             {/* o foco e o tipo de empresa: mudam o que entra na nota */}
             <fieldset className="grid min-w-0 gap-4">
-              <legend className="mb-4 text-xl font-extrabold tracking-tight">O que você busca</legend>
-              <div role="radiogroup" aria-label="Seu foco" className="grid gap-3 sm:grid-cols-2">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">
+                O que você busca
+              </legend>
+              <div
+                role="radiogroup"
+                aria-label="Seu foco"
+                className="grid gap-3 sm:grid-cols-2"
+              >
                 {OBJETIVOS.map((o) => (
                   <label
                     key={o.value}
@@ -262,7 +357,9 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                       <span className="size-2.5 scale-0 rounded-full bg-primary transition-transform duration-(--duration-base) ease-out-expo group-has-[:checked]:scale-100 motion-reduce:transition-none" />
                     </span>
                     <span className="font-extrabold">{o.nome}</span>
-                    <span className="text-sm text-pretty text-ink-2">{o.frase}</span>
+                    <span className="text-sm text-pretty text-ink-2">
+                      {o.frase}
+                    </span>
                   </label>
                 ))}
               </div>
@@ -285,13 +382,19 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                 </span>
                 É banco ou seguradora?
               </label>
-              <p id="aa-banco-ajuda" className="-mt-3 pl-8 text-sm text-pretty text-ink-2">
-                Pra eles, a dívida é a matéria-prima do negócio: marcando, ela sai da nota.
+              <p
+                id="aa-banco-ajuda"
+                className="-mt-3 pl-8 text-sm text-pretty text-ink-2"
+              >
+                Pra eles, a dívida é a matéria-prima do negócio: marcando, ela
+                sai da nota.
               </p>
             </fieldset>
 
             <fieldset className="grid min-w-0 gap-5">
-              <legend className="mb-4 text-xl font-extrabold tracking-tight">Preço</legend>
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">
+                Preço
+              </legend>
               <div className="grid gap-2">
                 <p aria-hidden="true" className="eyebrow">
                   Período da mínima e da máxima
@@ -303,9 +406,23 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                   value={periodo}
                   onChange={trocarPeriodo}
                   size="sm"
-                  className="w-full sm:w-96"
+                  className="w-full sm:max-w-[34rem]"
                 />
               </div>
+              {grafico &&
+                (grafico.pontos ? (
+                  <GraficoPreco
+                    pontos={grafico.pontos}
+                    periodo={periodo}
+                    desde={grafico.desde}
+                    minima={entrada.minima}
+                    maxima={entrada.maxima}
+                  />
+                ) : (
+                  <p className="rounded-2xl border border-dashed p-4 text-sm text-pretty text-ink-2">
+                    {grafico.semGrafico}
+                  </p>
+                ))}
               <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
                 <CampoDecimal
                   {...campo("precoAtual")}
@@ -313,16 +430,30 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                   ajuda="Na moeda da ação, R$ ou US$: a nota só usa proporções."
                   className="sm:col-span-2"
                 />
-                <CampoDecimal {...campo("minima")} label={`Mínima em ${nomePeriodo}`} ajuda="O menor preço do período." />
-                <CampoDecimal {...campo("maxima")} label={`Máxima em ${nomePeriodo}`} ajuda="O maior preço do período." />
+                <CampoDecimal
+                  {...campo("minima")}
+                  label={`Mínima em ${nomePeriodo}`}
+                  ajuda="O menor preço do período."
+                />
+                <CampoDecimal
+                  {...campo("maxima")}
+                  label={`Máxima em ${nomePeriodo}`}
+                  ajuda="O maior preço do período."
+                />
                 <CampoDecimal
                   {...campo("valorizacao")}
-                  label={`Valorização em ${nomePeriodo}`}
+                  label={
+                    aoAno
+                      ? `Valorização ao ano em ${nomePeriodo}`
+                      : `Valorização em ${nomePeriodo}`
+                  }
                   sufixo="%"
                   ajuda={
-                    objetivo === "valorizacao"
-                      ? "Quanto o preço subiu (ou caiu, com ±) no período."
-                      : "Só entra na nota no foco em valorização."
+                    objetivo !== "valorizacao"
+                      ? "Só entra na nota no foco em valorização."
+                      : aoAno
+                        ? "A média ao ano do período, com os proventos (ou a queda, com ±)."
+                        : "Quanto o preço subiu (ou caiu, com ±) no período."
                   }
                   className="sm:col-span-2"
                 />
@@ -330,15 +461,29 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
             </fieldset>
 
             <fieldset className="grid min-w-0 gap-5">
-              <legend className="mb-4 text-xl font-extrabold tracking-tight">Fundamentos</legend>
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">
+                Fundamentos
+              </legend>
               <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
-                <CampoDecimal {...campo("pl")} label="P/L (P/E)" ajuda="Preço ÷ lucro por ação. Negativo é prejuízo." />
-                <CampoDecimal {...campo("roe")} label="ROE" sufixo="%" ajuda="Lucro ÷ patrimônio da empresa." />
+                <CampoDecimal
+                  {...campo("pl")}
+                  label="P/L (P/E)"
+                  ajuda="Preço ÷ lucro por ação. Negativo é prejuízo."
+                />
+                <CampoDecimal
+                  {...campo("roe")}
+                  label="ROE"
+                  sufixo="%"
+                  ajuda="Lucro ÷ patrimônio da empresa."
+                />
                 {banco ? (
                   <p className="rounded-2xl border border-dashed p-4 text-sm text-pretty text-ink-2 sm:col-span-2">
-                    <span className="font-bold text-foreground">Dívida Líquida/EBITDA fora da nota.</span> Em banco e
-                    seguradora a dívida é a matéria-prima do negócio; no lugar dela, a outra parte da saúde financeira vale
-                    o pilar inteiro.
+                    <span className="font-bold text-foreground">
+                      Dívida Líquida/EBITDA fora da nota.
+                    </span>{" "}
+                    Em banco e seguradora a dívida é a matéria-prima do negócio;
+                    no lugar dela, a outra parte da saúde financeira vale o
+                    pilar inteiro.
                   </p>
                 ) : (
                   <CampoDecimal
@@ -354,7 +499,9 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
             </fieldset>
 
             <fieldset className="grid min-w-0 gap-5">
-              <legend className="mb-4 text-xl font-extrabold tracking-tight">Proventos</legend>
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">
+                Proventos
+              </legend>
               <CampoDecimal
                 {...campo("dy")}
                 label="Dividend Yield (DY)"
@@ -369,9 +516,17 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
             </fieldset>
 
             {/* a régua do ROE e do DY: vem do Banco Central, dá pra trocar */}
-            <fieldset className="grid min-w-0 gap-5" aria-describedby="aa-regua-intro">
-              <legend className="mb-4 text-xl font-extrabold tracking-tight">{TEXTO_DA_REGUA.legenda}</legend>
-              <p id="aa-regua-intro" className="-mt-2 text-sm text-pretty text-ink-2">
+            <fieldset
+              className="grid min-w-0 gap-5"
+              aria-describedby="aa-regua-intro"
+            >
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">
+                {TEXTO_DA_REGUA.legenda}
+              </legend>
+              <p
+                id="aa-regua-intro"
+                className="-mt-2 text-sm text-pretty text-ink-2"
+              >
                 {TEXTO_DA_REGUA.intro}
               </p>
               <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
@@ -379,22 +534,33 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                   {...campoDaRegua("cdi")}
                   label={TEXTO_DA_REGUA.cdi}
                   sufixo="%"
-                  ajuda={ajudaDoCdi(juros.cdi?.em ?? null, textosDaRegua.cdi !== deHoje.cdi)}
+                  ajuda={ajudaDoCdi(
+                    juros.cdi?.em ?? null,
+                    textosDaRegua.cdi !== deHoje.cdi,
+                  )}
                 />
                 <CampoDecimal
                   {...campoDaRegua("ipca")}
                   label={TEXTO_DA_REGUA.ipca}
                   sufixo="%"
-                  ajuda={ajudaDoIpca(juros.ipca?.em ?? null, textosDaRegua.ipca !== deHoje.ipca)}
+                  ajuda={ajudaDoIpca(
+                    juros.ipca?.em ?? null,
+                    textosDaRegua.ipca !== deHoje.ipca,
+                  )}
                 />
               </div>
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <p className="text-sm font-bold text-pretty tnum">{linhaDoJuroReal(regua)}</p>
+                <p className="text-sm font-bold text-pretty tnum">
+                  {linhaDoJuroReal(regua)}
+                </p>
                 {mexeuNaRegua && (deHoje.cdi !== "" || deHoje.ipca !== "") && (
                   <button
                     type="button"
                     onClick={() => setTextosDaRegua(deHoje)}
-                    className={cn(ctaClasses("ghost"), "-my-2 h-11 shrink-0 px-3")}
+                    className={cn(
+                      ctaClasses("ghost"),
+                      "-my-2 h-11 shrink-0 px-3",
+                    )}
                   >
                     <RotateCcw aria-hidden="true" className="size-4" />
                     {TEXTO_DA_REGUA.voltar}
@@ -422,7 +588,10 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
                 type="button"
                 onClick={limpar}
                 aria-label="Limpar os campos"
-                className={cn(ctaClasses("ghost"), "-my-3.5 -mr-2 h-11 shrink-0 px-3")}
+                className={cn(
+                  ctaClasses("ghost"),
+                  "-my-3.5 -mr-2 h-11 shrink-0 px-3",
+                )}
               >
                 <RotateCcw aria-hidden="true" className="size-4" />
                 Limpar
@@ -437,17 +606,23 @@ export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) 
           {resultado ? (
             <>
               <PlacarAnalise resultado={resultado} />
-              <GraficoPilares resultado={resultado} className="border-t border-border/70 pt-5" />
+              <GraficoPilares
+                resultado={resultado}
+                className="border-t border-border/70 pt-5"
+              />
             </>
           ) : (
             <p className="text-base text-pretty text-ink-2">
-              {faltam.length > 0 ? textoDoQueFalta(faltam) : "Confira o campo marcado: com ele certo, a nota aparece aqui."}
+              {faltam.length > 0
+                ? textoDoQueFalta(faltam)
+                : "Confira o campo marcado: com ele certo, a nota aparece aqui."}
             </p>
           )}
 
           <p className="border-t border-border/70 pt-4 text-xs leading-relaxed text-pretty text-muted-foreground">
-            Ferramenta educativa: aplica as regras desta página aos números dos campos. Não é recomendação de
-            compra ou venda, e não olha notícias, setor nem o futuro da empresa.
+            Ferramenta educativa: aplica as regras desta página aos números dos
+            campos. Não é recomendação de compra ou venda, e não olha notícias,
+            setor nem o futuro da empresa.
           </p>
         </section>
       </div>

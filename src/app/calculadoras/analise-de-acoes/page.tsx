@@ -91,7 +91,8 @@ export default async function CalculadoraAnaliseDeAcoesPage() {
                   <dd className="text-pretty text-ink-2">
                     Onde o preço está entre a máxima e a mínima do período: na mínima vale tudo, na máxima, nada. Mas o
                     desconto só vale inteiro com P/L e ROE bons, e na proporção deles abaixo disso: ação barata com
-                    prejuízo pode estar barata por um motivo.
+                    prejuízo pode estar barata por um motivo. O período vai de 30 dias a toda a história; nos longos,
+                    lembre que empresa que cresce vive perto da máxima, e a que encolhe, perto da mínima.
                   </dd>
                 </div>
                 <div className="grid gap-1">
@@ -149,7 +150,8 @@ export default async function CalculadoraAnaliseDeAcoesPage() {
                     <span>
                       No foco em valorização, a outra metade é a tendência do preço no período: subir{" "}
                       {tendencia["30d"]}% em 30 dias, {tendencia["3m"]}% em 3 meses ou {tendencia["1a"]}% em 1 ano leva
-                      tudo; cair o mesmo tanto zera.
+                      tudo; cair o mesmo tanto zera. Em 5 anos, 10 anos e toda a história conta a média ao ano:{" "}
+                      {tendencia["10a"]}% ao ano leva tudo (em 10 anos, é quadruplicar).
                     </span>
                     <span>Em banco e seguradora a dívida sai, e a outra metade vale o pilar inteiro.</span>
                   </dd>
@@ -173,9 +175,13 @@ export default async function CalculadoraAnaliseDeAcoesPage() {
               <ul className="grid list-disc gap-2 pl-5 text-pretty text-ink-2">
                 <li>
                   Preço, mínima e máxima de 30 dias e de 3 meses: os negócios de cada dia na B3, com até 30 minutos de
-                  atraso. Em 1 ano, a mínima e a máxima das últimas 52 semanas.
+                  atraso. Em 1 ano, a mínima e a máxima das últimas 52 semanas. Em 5 anos, 10 anos e toda a história,
+                  as de cada semana, quando a fonte tem; toda a história começa no primeiro pregão que ela guarda.
                 </li>
-                <li>A valorização já conta os proventos pagos no período.</li>
+                <li>
+                  A valorização já conta os proventos pagos no período. O gráfico mostra o preço do dia (ou da semana),
+                  corrigido só pelos desdobramentos, então ele pode subir menos que a valorização.
+                </li>
                 <li>
                   P/L, ROE e DY são dos últimos 12 meses. A Dívida Líquida/EBITDA é a dívida total menos o caixa,
                   dividida pelo EBITDA.

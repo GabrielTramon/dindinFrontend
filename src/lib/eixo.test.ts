@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marcasDoEixo } from "./eixo";
+import { marcasDoEixo, marcasEntre } from "./eixo";
 
 describe("marcasDoEixo", () => {
   it("números redondos do zero até cobrir o máximo", () => {
@@ -26,5 +26,33 @@ describe("marcasDoEixo", () => {
       expect(marcas.length).toBeGreaterThanOrEqual(2);
       expect(marcas.length).toBeLessThanOrEqual(6);
     }
+  });
+});
+
+describe("marcasEntre", () => {
+  it("números redondos cobrindo a faixa, sem começar no zero", () => {
+    expect(marcasEntre(21.4, 33.9)).toEqual([20, 25, 30, 35]);
+    expect(marcasEntre(4.12, 59.79)).toEqual([0, 20, 40, 60]);
+    expect(marcasEntre(38.2, 41.6)).toEqual([38, 39, 40, 41, 42]);
+  });
+
+  it("a primeira marca fica na mínima ou abaixo, a última na máxima ou acima", () => {
+    for (const [min, max] of [
+      [0.63, 1.12],
+      [101.5, 187.2],
+      [9.99, 10.01],
+    ]) {
+      const m = marcasEntre(min!, max!);
+      expect(m[0]).toBeLessThanOrEqual(min!);
+      expect(m.at(-1)).toBeGreaterThanOrEqual(max!);
+      expect(m.length).toBeGreaterThanOrEqual(3);
+      expect(m.length).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it("linha reta ganha folga em volta", () => {
+    const m = marcasEntre(40, 40);
+    expect(m[0]).toBeLessThan(40);
+    expect(m.at(-1)).toBeGreaterThan(40);
   });
 });

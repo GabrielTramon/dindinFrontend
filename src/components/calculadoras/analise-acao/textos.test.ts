@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { analisarAcao, type EntradaAnalise, type HistoricoDoLucro } from "./nota";
 import {
+  dataDoPonto,
+  fraseDoPreco,
+  precoEmReais,
+  rotuloDoEixoDoPreco,
+  TEXTO_DO_GRAFICO_DE_PRECO,
   ajudaDoCdi,
   ajudaDoIpca,
   detalheDaSaude,
@@ -303,5 +308,49 @@ describe("a busca pelo código", () => {
 
   it("o veredito fala dos números informados, digitados ou buscados", () => {
     for (const v of Object.values(VEREDITOS)) expect(v.frase.startsWith("Pelos números informados, ")).toBe(true);
+  });
+});
+
+describe("o gráfico do preço", () => {
+  it("preço com centavos e a variação do período, com o 'desde' no tudo", () => {
+    expect(precoEmReais(41.6)).toBe("R$ 41,60");
+    expect(fraseDoPreco(10.85, 41.63, "10a", null)).toBe("De R$ 10,85 a R$ 41,63 em 10 anos: +283,7% no preço.");
+    expect(fraseDoPreco(40, 30, "tudo", "2000-01-03")).toBe("De R$ 40,00 a R$ 30,00 desde 2000: −25% no preço.");
+    expect(TEXTO_DO_GRAFICO_DE_PRECO.titulo("tudo", null)).toBe("Preço em toda a história");
+    expect(TEXTO_DO_GRAFICO_DE_PRECO.titulo("30d", null)).toBe("Preço em 30 dias");
+  });
+
+  it("o eixo e a dica falam a língua do período", () => {
+    expect(rotuloDoEixoDoPreco("2026-11-10", "30d")).toBe("10/nov");
+    expect(rotuloDoEixoDoPreco("2025-12-08", "1a")).toBe("dez/25");
+    expect(rotuloDoEixoDoPreco("2021-03-01", "5a")).toBe("2021");
+    expect(dataDoPonto("2026-12-07", "10a", false)).toBe("semana de 07/12/2026");
+    expect(dataDoPonto("2026-12-10", "10a", true)).toBe("10/12/2026");
+    expect(dataDoPonto("2026-12-09", "3m", false)).toBe("09/12/2026");
+  });
+
+  it("sem gráfico: diz por quê", () => {
+    expect(TEXTO_DO_GRAFICO_DE_PRECO.semGrafico("10a", null)).toBe("A fonte não trouxe o histórico de 10 anos desta ação.");
+    expect(TEXTO_DO_GRAFICO_DE_PRECO.semGrafico("10a", "2021-07-05")).toBe(
+      "A fonte tem o preço desta ação desde 05/07/2021: não dá 10 anos. Escolha um período menor ou Tudo.",
+    );
+  });
+
+  it("valorização ao ano nos períodos de anos", () => {
+    const e: EntradaAnalise = {
+      objetivo: "valorizacao",
+      bancoOuSeguradora: false,
+      periodo: "10a",
+      precoAtual: 22,
+      minima: 20,
+      maxima: 30,
+      valorizacao: 12,
+      pl: 10,
+      roe: 20,
+    };
+    const r = analisarAcao(e)!;
+    expect(resumoDaAnalise(e, r).fortes).toContain("Subiu 12% ao ano em 10 anos: tendência de alta.");
+    const caiu = { ...e, periodo: "tudo" as const, valorizacao: -9 };
+    expect(resumoDaAnalise(caiu, analisarAcao(caiu)!).alertas).toContain("Caiu 9% ao ano em toda a história: tendência de queda.");
   });
 });

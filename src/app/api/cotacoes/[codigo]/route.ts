@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { criarBuscaDeCotacao, GUARDAR_POR_SEGUNDOS, normalizarCodigo } from "@/lib/cotacao-b3";
+import { criarBuscaDeCotacao, GUARDAR_POR_SEGUNDOS, normalizarCodigo, type CorpoDaCotacao } from "@/lib/cotacao-b3";
 
 /*
   GET /api/cotacoes/PETR4 — o preço e os fundamentos de uma ação da B3, pra
@@ -7,7 +7,7 @@ import { criarBuscaDeCotacao, GUARDAR_POR_SEGUNDOS, normalizarCodigo } from "@/l
   (BRAPI_TOKEN) só existe aqui no servidor; sem ele, a brapi só responde as
   ações de teste dela.
 
-  Respostas: 200 com os DadosDaAcao · 400 { erro: "codigo-invalido" } ·
+  Respostas: 200 com os DadosDaAcao e o histórico do gráfico (CorpoDaCotacao) · 400 { erro: "codigo-invalido" } ·
   404 { erro: "nao-achou" } · 503 { erro: "fora-do-ar" } (sem token, limite do
   plano, brapi fora do ar). A 200 fica no CDN pelo mesmo tempo que a brapi leva
   pra atualizar o preço: a mesma ação pedida por muita gente gasta um pedido só.
@@ -34,7 +34,7 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/cotacoes/[c
   switch (resultado.tipo) {
     case "achou":
       return responder(
-        resultado.dados,
+        { ...resultado.dados, historico: resultado.historico } satisfies CorpoDaCotacao,
         200,
         `public, max-age=60, s-maxage=${GUARDAR_POR_SEGUNDOS}, stale-while-revalidate=300`,
       );

@@ -2,6 +2,7 @@ import { dataNoFuso, FUSO_BRASIL } from "@/domain";
 import { formatarDecimal } from "@/lib/decimal";
 import { formatBRLCurto } from "@/lib/format";
 import {
+  PERIODOS_DE_ANOS,
   REGUA,
   type CampoAnalise,
   type ChavePilar,
@@ -47,12 +48,18 @@ export const NOME_DO_CAMPO: Record<CampoAnalise, string> = {
   dy: "Dividend Yield",
 };
 
-/** "30 dias", "3 meses", "1 ano" */
+/** "30 dias", "3 meses", "1 ano"…: o período dentro da frase ("Mínima em 10 anos", "a máxima de toda a história") */
 export const NOME_DO_PERIODO: Record<PeriodoDoPreco, string> = {
   "30d": "30 dias",
   "3m": "3 meses",
   "1a": "1 ano",
+  "5a": "5 anos",
+  "10a": "10 anos",
+  tudo: "toda a história",
 };
+
+/** o período no botão da escolha: curto ("Tudo") */
+export const ROTULO_DO_PERIODO: Record<PeriodoDoPreco, string> = { ...NOME_DO_PERIODO, tudo: "Tudo" };
 
 export const VEREDITOS: Record<Veredito, { nome: string; frase: string }> = {
   evitar: {
@@ -242,10 +249,14 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
     const escala = REGUA.tendencia[e.periodo];
     if (e.valorizacao === undefined) {
       foraDaNota.push("Valorização no período ficou vazia: no foco em valorização a parte da tendência valeu 0.");
-    } else if (e.valorizacao >= escala / 2) {
-      fortes.push(`Subiu ${pct(e.valorizacao, 1)} em ${periodo}: tendência de alta.`);
-    } else if (e.valorizacao <= -escala / 2) {
-      alertas.push(`Caiu ${pct(-e.valorizacao, 1)} em ${periodo}: tendência de queda.`);
+    } else {
+      // nos períodos de anos a valorização é a média ao ano
+      const aoAno = PERIODOS_DE_ANOS.has(e.periodo) ? " ao ano" : "";
+      if (e.valorizacao >= escala / 2) {
+        fortes.push(`Subiu ${pct(e.valorizacao, 1)}${aoAno} em ${periodo}: tendência de alta.`);
+      } else if (e.valorizacao <= -escala / 2) {
+        alertas.push(`Caiu ${pct(-e.valorizacao, 1)}${aoAno} em ${periodo}: tendência de queda.`);
+      }
     }
     if (e.dy !== undefined) {
       foraDaNota.push("Dividend Yield: no foco em valorização ele não entra na nota.");
@@ -408,6 +419,114 @@ const MESES = [
 /** "2026-10-01" → "outubro de 2026" */
 function mesPorExtenso(iso: string): string {
   return `${MESES[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7)} de ${iso.slice(0, 4)}`;
+}
+
+/* ---------- o gráfico do preço ---------- */
+
+/** "R$ 41,63": preço de ação tem centavos (fora da regra do site, que mostra dinheiro sem eles) */
+export function precoEmReais(v: number): string {
+  return `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** o período no título e nas frases do gráfico: "10 anos"; o "tudo" com o ano em que a série começa */
+export function nomeDoPeriodoNoGrafico(periodo: PeriodoDoPreco, desde: string | null): string {
+  return periodo === "tudo" && desde ? `desde ${desde.slice(0, 4)}` : `em ${NOME_DO_PERIODO[periodo]}`;
+}
+
+const PERIODOS_DIARIOS: ReadonlySet<PeriodoDoPreco> = new Set(["30d", "3m"]);
+
+export const TEXTO_DO_GRAFICO_DE_PRECO = {
+  titulo: (periodo: PeriodoDoPreco, desde: string | null) => `Preço ${nomeDoPeriodoNoGrafico(periodo, desde)}`,
+  /** a ressalva, no próprio gráfico */
+  nota: (periodo: PeriodoDoPreco) =>
+    `${PERIODOS_DIARIOS.has(periodo) ? "Fechamento de cada dia" : "Fechamento de cada semana"}, corrigido pelos desdobramentos. A valorização da nota conta também os proventos pagos.`,
+  faixa: "As linhas tracejadas são a mínima e a máxima que a nota usa.",
+  /** a busca trouxe a ação, mas não o histórico desse período */
+  semGrafico: (periodo: PeriodoDoPreco, desdeDaSerie: string | null) =>
+    PERIODOS_DIARIOS.has(periodo) || desdeDaSerie === null
+      ? `A fonte não trouxe o histórico de ${NOME_DO_PERIODO[periodo]} desta ação.`
+      : `A fonte tem o preço desta ação desde ${dataCurta(desdeDaSerie)}: não dá ${NOME_DO_PERIODO[periodo]}. Escolha um período menor ou Tudo.`,
+};
+
+/** "De R$ 10,85 a R$ 41,63 em 10 anos: +283,7% no preço." */
+export function fraseDoPreco(primeiro: number, ultimo: number, periodo: PeriodoDoPreco, desde: string | null): string {
+  const variacao = (ultimo / primeiro - 1) * 100;
+  const sinal = variacao > 0 ? "+" : variacao < 0 ? "−" : "";
+  return `De ${precoEmReais(primeiro)} a ${precoEmReais(ultimo)} ${nomeDoPeriodoNoGrafico(periodo, desde)}: ${sinal}${pct(Math.abs(variacao), 1)} no preço.`;
+}
+
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+/** o rótulo do eixo de baixo: "10/nov" (dias), "nov/25" (1 ano), "2021" (anos) */
+export function rotuloDoEixoDoPreco(dia: string, periodo: PeriodoDoPreco): string {
+  const mes = MESES_CURTOS[Number(dia.slice(5, 7)) - 1] ?? dia.slice(5, 7);
+  if (PERIODOS_DIARIOS.has(periodo)) return `${dia.slice(8, 10)}/${mes}`;
+  if (periodo === "1a") return `${mes}/${dia.slice(2, 4)}`;
+  return dia.slice(0, 4);
+}
+
+/** a data de um ponto, na dica e na tabela: "09/12/2026" ou "semana de 07/12/2026" */
+export function dataDoPonto(dia: string, periodo: PeriodoDoPreco, ultimo: boolean): string {
+  if (ultimo || PERIODOS_DIARIOS.has(periodo)) return dataCurta(dia);
+  return `semana de ${dataCurta(dia)}`;
+}
+
+/* ---------- o filtro por nota e DY ---------- */
+
+const FOCO_NO_FILTRO: Record<"dividendos" | "valorizacao", string> = {
+  dividendos: "foco em dividendos",
+  valorizacao: "foco em valorização",
+};
+
+export const TEXTO_DO_FILTRO = {
+  botao: "Filtrar por nota e DY",
+  nota: "Nota a partir de",
+  ajudaDaNota: "De 0 a 100. Vazio, qualquer nota.",
+  dy: "DY a partir de",
+  ajudaDoDy: "Vazio, qualquer DY.",
+  ordem: "Ordem da lista",
+  carregando: "Carregando as notas…",
+  foraDoAr: "Não deu pra carregar a lista agora. Busque a ação pelo nome.",
+  tentarDeNovo: "Tentar de novo",
+  semVarredura:
+    "A lista das notas sai depois do fechamento da bolsa, num dia útil. Volte mais tarde ou busque a ação pelo nome.",
+  nenhuma: "Nenhuma ação com esses números. Baixe a nota ou o DY.",
+  /** a ressalva, embaixo da lista */
+  rodape:
+    "Só ações com mais de R$ 1 milhão negociados por dia, com os números da última varredura (os fundamentos podem ter até um mês). A nota da lista usa o CDI e a inflação daquele dia. A ordem é a da conta, não recomendação de compra.",
+  colunas: { acao: "Ação", dy: "DY", nota: "Nota" },
+};
+
+/** "Notas com foco em dividendos e o preço de 1 ano." — e, nos períodos de anos, que a lista fica em 1 ano */
+export function comoOFiltroCalcula(
+  objetivo: "dividendos" | "valorizacao",
+  periodoDaTela: PeriodoDoPreco,
+  periodoDaLista: PeriodoDoPreco,
+): string {
+  const base = `Notas com ${FOCO_NO_FILTRO[objetivo]} e o preço de ${NOME_DO_PERIODO[periodoDaLista]}`;
+  return periodoDaTela === periodoDaLista
+    ? `${base}, como no formulário.`
+    : `${base}: a lista não tem ${NOME_DO_PERIODO[periodoDaTela]} (só a ação escolhida tem).`;
+}
+
+/** "12 de 158 ações · notas de 10/12/2026" */
+export function contagemDoFiltro(passam: number, total: number, data: string): string {
+  return `${passam} de ${total} ${total === 1 ? "ação" : "ações"} · notas de ${dataCurta(data)}`;
+}
+
+/** "Mostrar mais 20" */
+export function mostrarMais(quantas: number): string {
+  return `Mostrar mais ${quantas}`;
+}
+
+/** o nome da linha pro leitor de tela: "ABCD3, Abcd: nota 82, DY 4%. Analisar" */
+export function linhaDoFiltroParaLeitor(a: { codigo: string; nome: string | null; nota: number; dy: number | null }): string {
+  return `${a.codigo}${a.nome ? `, ${a.nome}` : ""}: nota ${a.nota}, ${a.dy === null ? "DY não informado" : `DY ${pct(a.dy, 1)}`}. Analisar`;
+}
+
+/** o DY na linha: "7,1%" ou "—" */
+export function dyNaLinha(dy: number | null): string {
+  return dy === null ? "—" : pct(dy, 1);
 }
 
 /* ---------- a busca pelo código ---------- */
