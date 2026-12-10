@@ -23,7 +23,7 @@ import { staggerStyle } from "@/components/motion/stagger";
 export const metadata: Metadata = {
   title: "Calculadora de análise de ações",
   description:
-    "Dê uma nota de 0 a 100 a uma ação do Brasil ou dos EUA com o preço, o P/L, o ROE, a dívida e o dividend yield. Busque pelo código da B3 ou digite os números e veja a nota de cada pilar, os pontos fortes e os alertas. Grátis e sem cadastro.",
+    "Dê uma nota de 0 a 100 a uma ação do Brasil ou dos EUA com o preço, o P/L, o ROE, a dívida e o dividend yield. Busque pelo nome ou pelo código da B3, ou digite os números e veja a nota de cada pilar, os pontos fortes e os alertas. Grátis e sem cadastro.",
   alternates: { canonical: "/calculadoras/analise-de-acoes" },
 };
 
@@ -48,7 +48,7 @@ export default function CalculadoraAnaliseDeAcoesPage() {
                 Análise de ações
               </h1>
               <p className="rise-in-blur text-lg text-pretty text-ink-2" style={staggerStyle(2)}>
-                Busque uma ação da B3 pelo código, ou digite o preço e os indicadores de uma ação do Brasil ou dos
+                Busque uma ação da B3 pelo nome ou pelo código, ou digite o preço e os indicadores de uma ação do Brasil ou dos
                 EUA, e veja uma nota de 0 a 100: o desconto do preço, o P/L, o ROE e a saúde financeira. Nada aqui é
                 salvo.
               </p>

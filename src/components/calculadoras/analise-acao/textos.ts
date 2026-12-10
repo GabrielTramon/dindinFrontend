@@ -204,9 +204,13 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
 export const FONTE_DA_COTACAO = { nome: "brapi.dev", url: "https://brapi.dev" };
 
 export const TEXTO_DA_BUSCA = {
-  ajuda: "Ações da B3. A busca preenche o preço e os fundamentos; você confere e ajusta. Ação dos EUA: preencha à mão.",
-  vazio: "Digite o código da ação, como aparece na corretora.",
-  invalido: "Confira o código: são 4 letras e 1 ou 2 números, como aparece na corretora.",
+  titulo: "Buscar ação",
+  rotulo: "Nome da empresa ou código da ação",
+  placeholder: "Nome da empresa ou código",
+  ajuda: "Ações da B3: digite o nome ou o código e escolha na lista. A busca preenche o preço e os fundamentos; você confere e ajusta. Ação dos EUA: preencha à mão.",
+  vazio: "Digite o nome da empresa ou o código da ação.",
+  invalido: "Não achamos ação da B3 com esse nome. Confira, ou digite o código (4 letras e 1 ou 2 números).",
+  semSugestao: "Nenhuma ação da B3 com esse nome.",
   foraDoAr: "A busca está fora do ar agora. Dá pra preencher os campos à mão.",
   naoAchou: (codigo: string) => `Não achamos ${codigo} na B3. Confira o código; ação dos EUA, preencha à mão.`,
   confira: "Confira os números e ajuste o que quiser.",
