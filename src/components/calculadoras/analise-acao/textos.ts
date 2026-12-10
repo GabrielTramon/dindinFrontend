@@ -1,3 +1,4 @@
+import { dataNoFuso, FUSO_BRASIL } from "@/domain";
 import { formatarDecimal } from "@/lib/decimal";
 import {
   REGUA,
@@ -14,9 +15,9 @@ import {
   resumo (pontos fortes, alertas e o que ficou fora da nota). Toda frase da
   tela mora aqui, nunca no componente: é aqui que os testes leem.
 
-  O veredito descreve os NÚMEROS que a pessoa digitou, pelos critérios desta
-  calculadora: o dindin não recomenda ação (regra do produto). Por isso cada
-  frase cita o número que a gerou.
+  O veredito descreve os NÚMEROS dos campos (digitados ou trazidos pela busca
+  do código), pelos critérios desta calculadora: o dindin não recomenda ação
+  (regra do produto). Por isso cada frase cita o número que a gerou.
 */
 
 export const NOME_DO_PILAR: Record<ChavePilar, string> = {
@@ -53,22 +54,21 @@ export const NOME_DO_PERIODO: Record<PeriodoDoPreco, string> = {
 export const VEREDITOS: Record<Veredito, { nome: string; frase: string }> = {
   evitar: {
     nome: "Evitar",
-    frase: "Pelos números que você digitou, os alertas pesam mais que os pontos fortes.",
+    frase: "Pelos números informados, os alertas pesam mais que os pontos fortes.",
   },
   aguardar: {
     nome: "Aguardar",
-    frase: "Pelos números que você digitou, a ação tem pontos bons e alertas na mesma medida.",
+    frase: "Pelos números informados, a ação tem pontos bons e alertas na mesma medida.",
   },
   boa: {
     nome: "Boa oportunidade",
-    frase: "Pelos números que você digitou, a ação vai bem na maioria dos critérios desta calculadora.",
+    frase: "Pelos números informados, a ação vai bem na maioria dos critérios desta calculadora.",
   },
 };
 
 /** "Preencha o preço atual, a mínima e o P/L: a nota aparece aqui na hora." */
 export function textoDoQueFalta(faltam: CampoAnalise[]): string {
-  const ARTIGO: Partial<Record<CampoAnalise, string>> = { minima: "a", maxima: "a" };
-  const nomes = faltam.map((c) => `${ARTIGO[c] ?? "o"} ${NOME_DO_CAMPO[c]}`);
+  const nomes = faltam.map(comArtigo);
   return `Preencha ${juntar(nomes)}: a nota aparece aqui na hora.`;
 }
 
@@ -186,9 +186,9 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
   }
 
   if (r.precoForaDaFaixa === "abaixo") {
-    ajustes.push("O preço atual está abaixo da mínima que você digitou: a conta usou a mínima.");
+    ajustes.push("O preço atual está abaixo da mínima informada: a conta usou a mínima.");
   } else if (r.precoForaDaFaixa === "acima") {
-    ajustes.push("O preço atual está acima da máxima que você digitou: a conta usou a máxima.");
+    ajustes.push("O preço atual está acima da máxima informada: a conta usou a máxima.");
   }
   if (r.faixaSemAmplitude) {
     ajustes.push("Mínima e máxima iguais: sem faixa pra comparar, o desconto contou o preço no meio dela.");
@@ -198,6 +198,46 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
 }
 
 /** 18,5 → "18,5"; 18 → "18" */
+/* ---------- a busca pelo código ---------- */
+
+/** de onde vêm os números da busca (a tela dá o crédito) */
+export const FONTE_DA_COTACAO = { nome: "brapi.dev", url: "https://brapi.dev" };
+
+export const TEXTO_DA_BUSCA = {
+  ajuda: "Ações da B3. A busca preenche o preço e os fundamentos; você confere e ajusta. Ação dos EUA: preencha à mão.",
+  vazio: "Digite o código da ação, como aparece na corretora.",
+  invalido: "Confira o código: são 4 letras e 1 ou 2 números, como aparece na corretora.",
+  foraDoAr: "A busca está fora do ar agora. Dá pra preencher os campos à mão.",
+  naoAchou: (codigo: string) => `Não achamos ${codigo} na B3. Confira o código; ação dos EUA, preencha à mão.`,
+  confira: "Confira os números e ajuste o que quiser.",
+  banco: "“É banco ou seguradora?” foi marcado pelo ramo da empresa.",
+};
+
+/** "Preço de hoje às 11:00, com até 30 minutos de atraso." — `precoEm` é o instante (ISO) que a fonte deu */
+export function quandoFoiOPreco(precoEm: string | null, agora: Date): string {
+  const instante = precoEm ? new Date(precoEm) : null;
+  if (!instante || Number.isNaN(instante.getTime())) return "Último preço que a fonte tem.";
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO_BRASIL, hour: "2-digit", minute: "2-digit" }).format(
+    instante,
+  );
+  if (dataNoFuso(instante) === dataNoFuso(agora)) return `Preço de hoje às ${hora}, com até 30 minutos de atraso.`;
+  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO_BRASIL, day: "2-digit", month: "2-digit" }).format(
+    instante,
+  );
+  return `Último preço negociado, de ${dia} às ${hora}.`;
+}
+
+/** "A busca não trouxe o ROE e o Dividend Yield: preencha à mão, se tiver." */
+export function textoDoQueABuscaNaoTrouxe(campos: CampoAnalise[]): string | null {
+  if (campos.length === 0) return null;
+  return `A busca não trouxe ${juntar(campos.map(comArtigo))}: preencha à mão, se tiver.`;
+}
+
+function comArtigo(c: CampoAnalise): string {
+  const feminino: ReadonlySet<CampoAnalise> = new Set(["minima", "maxima", "valorizacao"]);
+  return `${feminino.has(c) ? "a" : "o"} ${NOME_DO_CAMPO[c]}`;
+}
+
 function num(v: number, casas: number): string {
   return formatarDecimal(v, casas);
 }

@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { CalculadoraAnaliseAcao } from "@/components/calculadoras/analise-acao/calculadora-analise";
 import { REGUA } from "@/components/calculadoras/analise-acao/nota";
-import { NOME_DO_PILAR, VEREDITOS } from "@/components/calculadoras/analise-acao/textos";
+import { FONTE_DA_COTACAO, NOME_DO_PILAR, VEREDITOS } from "@/components/calculadoras/analise-acao/textos";
 import { CtaLink } from "@/components/layout/cta-link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
@@ -15,14 +15,15 @@ import { staggerStyle } from "@/components/motion/stagger";
   (estáticos, indexáveis); a conta mora no cliente (<CalculadoraAnaliseAcao />).
 
   "Como a nota é feita" lê os números de REGUA (nota.ts): mudou uma régua, o
-  texto da página muda junto. O veredito é sobre os números digitados, nunca
-  sobre a empresa: o dindin não recomenda ação.
+  texto da página muda junto. O veredito é sobre os números dos campos
+  (digitados ou trazidos pela busca do código), nunca sobre a empresa: o
+  dindin não recomenda ação. "Os números da busca" diz de onde eles vêm.
 */
 
 export const metadata: Metadata = {
   title: "Calculadora de análise de ações",
   description:
-    "Dê uma nota de 0 a 100 a uma ação do Brasil ou dos EUA com o preço, o P/L, o ROE, a dívida e o dividend yield. Veja a nota de cada pilar, os pontos fortes e os alertas. Grátis e sem cadastro.",
+    "Dê uma nota de 0 a 100 a uma ação do Brasil ou dos EUA com o preço, o P/L, o ROE, a dívida e o dividend yield. Busque pelo código da B3 ou digite os números e veja a nota de cada pilar, os pontos fortes e os alertas. Grátis e sem cadastro.",
   alternates: { canonical: "/calculadoras/analise-de-acoes" },
 };
 
@@ -47,8 +48,9 @@ export default function CalculadoraAnaliseDeAcoesPage() {
                 Análise de ações
               </h1>
               <p className="rise-in-blur text-lg text-pretty text-ink-2" style={staggerStyle(2)}>
-                Digite o preço e os indicadores de uma ação, do Brasil ou dos EUA, e veja uma nota de 0 a 100: o
-                desconto do preço, o P/L, o ROE e a saúde financeira. Nada aqui é salvo.
+                Busque uma ação da B3 pelo código, ou digite o preço e os indicadores de uma ação do Brasil ou dos
+                EUA, e veja uma nota de 0 a 100: o desconto do preço, o P/L, o ROE e a saúde financeira. Nada aqui é
+                salvo.
               </p>
             </header>
 
@@ -113,13 +115,43 @@ export default function CalculadoraAnaliseDeAcoesPage() {
               </p>
             </section>
 
+            <section aria-labelledby="numeros-da-busca" className="grid max-w-3xl gap-4">
+              <h2 id="numeros-da-busca" className="text-2xl font-extrabold tracking-tight">
+                Os números da busca
+              </h2>
+              <ul className="grid list-disc gap-2 pl-5 text-pretty text-ink-2">
+                <li>
+                  Preço, mínima e máxima de 30 dias e de 3 meses: os negócios de cada dia na B3, com até 30 minutos de
+                  atraso. Em 1 ano, a mínima e a máxima das últimas 52 semanas.
+                </li>
+                <li>A valorização já conta os proventos pagos no período.</li>
+                <li>
+                  P/L, ROE e DY são dos últimos 12 meses. A Dívida Líquida/EBITDA é a dívida total menos o caixa,
+                  dividida pelo EBITDA.
+                </li>
+                <li>
+                  A fonte é a{" "}
+                  <a
+                    href={FONTE_DA_COTACAO.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-foreground underline underline-offset-2"
+                  >
+                    {FONTE_DA_COTACAO.nome}
+                  </a>
+                  , que reúne dados públicos. O que ela não tiver fica em branco pra você preencher, e todo número
+                  pode ser trocado antes da nota.
+                </li>
+              </ul>
+            </section>
+
             <section aria-labelledby="o-que-nao-faz" className="grid max-w-3xl gap-4">
               <h2 id="o-que-nao-faz" className="text-2xl font-extrabold tracking-tight">
                 O que a nota não vê
               </h2>
               <ul className="grid list-disc gap-2 pl-5 text-pretty text-ink-2">
                 <li>Notícias, o setor, a gestão e o que a empresa pode lucrar daqui pra frente.</li>
-                <li>Se os números que você digitou estão certos e atualizados: confira na fonte antes.</li>
+                <li>Se os números dos campos, digitados ou buscados, estão certos e atualizados: confira antes.</li>
                 <li>
                   Quanto da sua carteira faz sentido pôr numa ação só. A nota é uma régua pra comparar números, não uma
                   recomendação de compra ou venda.

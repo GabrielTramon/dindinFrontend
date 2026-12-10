@@ -4,8 +4,10 @@ import { Check, RotateCcw } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ctaClasses } from "@/components/layout/cta-link";
 import { Segmented } from "@/components/ui/segmented";
+import type { DadosDaAcao } from "@/lib/cotacao-b3";
 import { lerDecimal } from "@/lib/decimal";
 import { cn } from "@/lib/utils";
+import { BuscaPorCodigo, useBuscaDeCotacao } from "./busca-por-codigo";
 import { CampoDecimal } from "./campo-decimal";
 import {
   analisarAcao,
@@ -18,8 +20,17 @@ import {
 import { GraficoPilares } from "./grafico-pilares";
 import { NotaFlutuante } from "./nota-flutuante";
 import { PlacarAnalise } from "./placar-analise";
+import { camposSemDado, textosDaCotacao, textosDaFaixa } from "./preencher";
 import { ResumoAnalise } from "./resumo-analise";
-import { NOME_DO_PERIODO, resumoDaAnalise, resumoParaLeitor, textoDoQueFalta } from "./textos";
+import {
+  NOME_DO_PERIODO,
+  quandoFoiOPreco,
+  resumoDaAnalise,
+  resumoParaLeitor,
+  TEXTO_DA_BUSCA,
+  textoDoQueABuscaNaoTrouxe,
+  textoDoQueFalta,
+} from "./textos";
 
 /*
   A calculadora de análise de ações: o foco (dividendos ou valorização/EUA),
@@ -27,8 +38,14 @@ import { NOME_DO_PERIODO, resumoDaAnalise, resumoParaLeitor, textoDoQueFalta } f
   quanto ele andou), os fundamentos (P/L, ROE, dívida) e o DY. A nota se refaz
   a cada número digitado, sem botão.
 
+  Em cima, o atalho "Buscar pelo código" (ações da B3): a busca preenche os
+  campos, que continuam abertos pra conferir e ajustar. Trocar o período
+  depois da busca troca a mínima, a máxima e a valorização que ela trouxe (as
+  que a pessoa mexeu ficam como estão).
+
   Nada é salvo e nenhum campo vem preenchido: o dindin não sugere ação nem
-  número. A conta é a de nota.ts; as frases, as de textos.ts.
+  número. A conta é a de nota.ts; as frases, as de textos.ts; o que a busca
+  põe em cada campo, preencher.ts.
 
   Em lg são duas colunas: os campos à esquerda e o cartão da nota (o placar e
   a nota de cada pilar) à direita, preso no topo enquanto ela rola pelos
@@ -79,6 +96,15 @@ export function CalculadoraAnaliseAcao() {
   const [banco, setBanco] = useState(false);
   const [periodo, setPeriodo] = useState<PeriodoDoPreco>("1a");
   const [textos, setTextos] = useState<Textos>(VAZIO);
+  // a última ação que a busca trouxe, e quando
+  const [cotacao, setCotacao] = useState<{ dados: DadosDaAcao; em: Date } | null>(null);
+
+  const busca = useBuscaDeCotacao((dados) => {
+    setCotacao({ dados, em: new Date() });
+    // tudo de novo: o que a busca não trouxe fica vazio, nunca o número da ação anterior
+    setTextos(textosDaCotacao(dados, periodo));
+    setBanco(dados.bancoOuSeguradora ?? false);
+  });
 
   const entrada = useMemo<EntradaAnalise>(() => {
     const ler = (c: CampoAnalise) => lerDecimal(textos[c], { negativo: ACEITA_NEGATIVO.has(c) });
@@ -117,151 +143,184 @@ export function CalculadoraAnaliseAcao() {
   function limpar() {
     setTextos(VAZIO);
     setBanco(false);
+    setCotacao(null);
+    busca.limpar();
     // o botão some junto com os números: o foco volta pro primeiro campo
-    document.getElementById("aa-precoAtual")?.focus();
+    document.getElementById("aa-codigo")?.focus();
   }
+
+  function trocarPeriodo(novo: PeriodoDoPreco) {
+    if (cotacao) {
+      const antes = textosDaFaixa(cotacao.dados, periodo);
+      const depois = textosDaFaixa(cotacao.dados, novo);
+      setTextos((atual) => {
+        const proximo = { ...atual };
+        for (const c of ["minima", "maxima", "valorizacao"] as const) {
+          if (atual[c] === antes[c]) proximo[c] = depois[c];
+        }
+        return proximo;
+      });
+    }
+    setPeriodo(novo);
+  }
+
+  const linhasDaBusca = cotacao
+    ? [
+        quandoFoiOPreco(cotacao.dados.precoEm, cotacao.em),
+        TEXTO_DA_BUSCA.confira,
+        // o que ela já preencheu à mão sai do aviso
+        textoDoQueABuscaNaoTrouxe(
+          camposSemDado(cotacao.dados, { periodo, objetivo, banco }).filter((c) => textos[c] === ""),
+        ),
+        cotacao.dados.bancoOuSeguradora && banco ? TEXTO_DA_BUSCA.banco : null,
+      ].filter((linha): linha is string => linha !== null)
+    : [];
 
   const nomePeriodo = NOME_DO_PERIODO[periodo];
 
   return (
     <div className="grid min-w-0 gap-12">
       <div className="grid min-w-0 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-12">
-        <form noValidate onSubmit={(e) => e.preventDefault()} aria-label="Dados da ação" className="grid min-w-0 gap-10">
-          {/* o foco e o tipo de empresa: mudam o que entra na nota */}
-          <fieldset className="grid min-w-0 gap-4">
-            <legend className="mb-4 text-xl font-extrabold tracking-tight">O que você busca</legend>
-            <div role="radiogroup" aria-label="Seu foco" className="grid gap-3 sm:grid-cols-2">
-              {OBJETIVOS.map((o) => (
-                <label
-                  key={o.value}
-                  className={cn(
-                    "group relative grid min-h-11 cursor-pointer gap-1 rounded-2xl border border-input bg-card p-4 pl-12 transition-[border-color,background-color] duration-(--duration-base) motion-reduce:transition-none",
-                    "hover:border-border-strong has-[:checked]:border-primary has-[:checked]:bg-accent",
-                    "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="aa-objetivo"
-                    value={o.value}
-                    checked={objetivo === o.value}
-                    onChange={() => setObjetivo(o.value)}
-                    className="peer sr-only"
-                  />
-                  {/* a bolinha do radio, desenhada com os tokens */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-4.5 left-4 flex size-5 items-center justify-center rounded-full border-2 border-input bg-card group-has-[:checked]:border-primary"
+        <div className="grid min-w-0 gap-10">
+          <BuscaPorCodigo busca={busca} linhas={linhasDaBusca} />
+
+          <form noValidate onSubmit={(e) => e.preventDefault()} aria-label="Dados da ação" className="grid min-w-0 gap-10">
+            {/* o foco e o tipo de empresa: mudam o que entra na nota */}
+            <fieldset className="grid min-w-0 gap-4">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">O que você busca</legend>
+              <div role="radiogroup" aria-label="Seu foco" className="grid gap-3 sm:grid-cols-2">
+                {OBJETIVOS.map((o) => (
+                  <label
+                    key={o.value}
+                    className={cn(
+                      "group relative grid min-h-11 cursor-pointer gap-1 rounded-2xl border border-input bg-card p-4 pl-12 transition-[border-color,background-color] duration-(--duration-base) motion-reduce:transition-none",
+                      "hover:border-border-strong has-[:checked]:border-primary has-[:checked]:bg-accent",
+                      "has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background",
+                    )}
                   >
-                    <span className="size-2.5 scale-0 rounded-full bg-primary transition-transform duration-(--duration-base) ease-out-expo group-has-[:checked]:scale-100 motion-reduce:transition-none" />
-                  </span>
-                  <span className="font-extrabold">{o.nome}</span>
-                  <span className="text-sm text-pretty text-ink-2">{o.frase}</span>
-                </label>
-              ))}
-            </div>
-  
-            <label className="flex min-h-11 cursor-pointer items-center gap-3 font-bold">
-              {/* checkbox nativo (teclado e leitor de tela de graça), desenhado com os tokens */}
-              <span className="relative flex size-5 shrink-0">
-                <input
-                  type="checkbox"
-                  checked={banco}
-                  onChange={(e) => setBanco(e.target.checked)}
-                  aria-describedby="aa-banco-ajuda"
-                  className="peer size-5 cursor-pointer appearance-none rounded-md border-2 border-input bg-card outline-none checked:border-primary checked:bg-primary focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                />
-                <Check
-                  aria-hidden="true"
-                  strokeWidth={3}
-                  className="pointer-events-none absolute inset-0.5 size-4 text-primary-foreground opacity-0 peer-checked:opacity-100"
-                />
-              </span>
-              É banco ou seguradora?
-            </label>
-            <p id="aa-banco-ajuda" className="-mt-3 pl-8 text-sm text-pretty text-ink-2">
-              Pra eles, a dívida é a matéria-prima do negócio: marcando, ela sai da nota.
-            </p>
-          </fieldset>
-  
-          <fieldset className="grid min-w-0 gap-5">
-            <legend className="mb-4 text-xl font-extrabold tracking-tight">Preço</legend>
-            <div className="grid gap-2">
-              <p aria-hidden="true" className="eyebrow">
-                Período da mínima e da máxima
+                    <input
+                      type="radio"
+                      name="aa-objetivo"
+                      value={o.value}
+                      checked={objetivo === o.value}
+                      onChange={() => setObjetivo(o.value)}
+                      className="peer sr-only"
+                    />
+                    {/* a bolinha do radio, desenhada com os tokens */}
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-4.5 left-4 flex size-5 items-center justify-center rounded-full border-2 border-input bg-card group-has-[:checked]:border-primary"
+                    >
+                      <span className="size-2.5 scale-0 rounded-full bg-primary transition-transform duration-(--duration-base) ease-out-expo group-has-[:checked]:scale-100 motion-reduce:transition-none" />
+                    </span>
+                    <span className="font-extrabold">{o.nome}</span>
+                    <span className="text-sm text-pretty text-ink-2">{o.frase}</span>
+                  </label>
+                ))}
+              </div>
+
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 font-bold">
+                {/* checkbox nativo (teclado e leitor de tela de graça), desenhado com os tokens */}
+                <span className="relative flex size-5 shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={banco}
+                    onChange={(e) => setBanco(e.target.checked)}
+                    aria-describedby="aa-banco-ajuda"
+                    className="peer size-5 cursor-pointer appearance-none rounded-md border-2 border-input bg-card outline-none checked:border-primary checked:bg-primary focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  />
+                  <Check
+                    aria-hidden="true"
+                    strokeWidth={3}
+                    className="pointer-events-none absolute inset-0.5 size-4 text-primary-foreground opacity-0 peer-checked:opacity-100"
+                  />
+                </span>
+                É banco ou seguradora?
+              </label>
+              <p id="aa-banco-ajuda" className="-mt-3 pl-8 text-sm text-pretty text-ink-2">
+                Pra eles, a dívida é a matéria-prima do negócio: marcando, ela sai da nota.
               </p>
-              <Segmented<PeriodoDoPreco>
-                name="aa-periodo"
-                label="Período da mínima e da máxima"
-                options={PERIODOS}
-                value={periodo}
-                onChange={setPeriodo}
-                size="sm"
-                className="w-full sm:w-96"
-              />
-            </div>
-            <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
-              <CampoDecimal
-                {...campo("precoAtual")}
-                label="Preço atual"
-                ajuda="Na moeda da ação, R$ ou US$: a nota só usa proporções."
-                className="sm:col-span-2"
-              />
-              <CampoDecimal {...campo("minima")} label={`Mínima em ${nomePeriodo}`} ajuda="O menor preço do período." />
-              <CampoDecimal {...campo("maxima")} label={`Máxima em ${nomePeriodo}`} ajuda="O maior preço do período." />
-              <CampoDecimal
-                {...campo("valorizacao")}
-                label={`Valorização em ${nomePeriodo}`}
-                sufixo="%"
-                ajuda={
-                  objetivo === "valorizacao"
-                    ? "Quanto o preço subiu (ou caiu, com ±) no período."
-                    : "Só entra na nota no foco em valorização."
-                }
-                className="sm:col-span-2"
-              />
-            </div>
-          </fieldset>
-  
-          <fieldset className="grid min-w-0 gap-5">
-            <legend className="mb-4 text-xl font-extrabold tracking-tight">Fundamentos</legend>
-            <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
-              <CampoDecimal {...campo("pl")} label="P/L (P/E)" ajuda="Preço ÷ lucro por ação. Negativo é prejuízo." />
-              <CampoDecimal {...campo("roe")} label="ROE" sufixo="%" ajuda="Lucro ÷ patrimônio da empresa." />
-              {banco ? (
-                <p className="rounded-2xl border border-dashed p-4 text-sm text-pretty text-ink-2 sm:col-span-2">
-                  <span className="font-bold text-foreground">Dívida Líquida/EBITDA fora da nota.</span> Em banco e
-                  seguradora a dívida é a matéria-prima do negócio; no lugar dela, a outra parte da saúde financeira vale
-                  o pilar inteiro.
+            </fieldset>
+
+            <fieldset className="grid min-w-0 gap-5">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">Preço</legend>
+              <div className="grid gap-2">
+                <p aria-hidden="true" className="eyebrow">
+                  Período da mínima e da máxima
                 </p>
-              ) : (
+                <Segmented<PeriodoDoPreco>
+                  name="aa-periodo"
+                  label="Período da mínima e da máxima"
+                  options={PERIODOS}
+                  value={periodo}
+                  onChange={trocarPeriodo}
+                  size="sm"
+                  className="w-full sm:w-96"
+                />
+              </div>
+              <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
                 <CampoDecimal
-                  {...campo("dividaEbitda")}
-                  label="Dívida Líquida/EBITDA"
-                  sufixo="x"
-                  ajuda="Negativa = mais caixa que dívida. Vazia, a metade dela vale 0."
+                  {...campo("precoAtual")}
+                  label="Preço atual"
+                  ajuda="Na moeda da ação, R$ ou US$: a nota só usa proporções."
                   className="sm:col-span-2"
                 />
-              )}
-            </div>
-          </fieldset>
-  
-          <fieldset className="grid min-w-0 gap-5">
-            <legend className="mb-4 text-xl font-extrabold tracking-tight">Proventos</legend>
-            <CampoDecimal
-              {...campo("dy")}
-              label="Dividend Yield (DY)"
-              sufixo="%"
-              ajuda={
-                objetivo === "dividendos"
-                  ? "Dividendos dos últimos 12 meses ÷ preço. Opcional, mas vazio vale 0."
-                  : "No foco em valorização o DY não entra na nota."
-              }
-              className="sm:max-w-[calc(50%-0.75rem)]"
-            />
-          </fieldset>
-        </form>
-  
+                <CampoDecimal {...campo("minima")} label={`Mínima em ${nomePeriodo}`} ajuda="O menor preço do período." />
+                <CampoDecimal {...campo("maxima")} label={`Máxima em ${nomePeriodo}`} ajuda="O maior preço do período." />
+                <CampoDecimal
+                  {...campo("valorizacao")}
+                  label={`Valorização em ${nomePeriodo}`}
+                  sufixo="%"
+                  ajuda={
+                    objetivo === "valorizacao"
+                      ? "Quanto o preço subiu (ou caiu, com ±) no período."
+                      : "Só entra na nota no foco em valorização."
+                  }
+                  className="sm:col-span-2"
+                />
+              </div>
+            </fieldset>
+
+            <fieldset className="grid min-w-0 gap-5">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">Fundamentos</legend>
+              <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
+                <CampoDecimal {...campo("pl")} label="P/L (P/E)" ajuda="Preço ÷ lucro por ação. Negativo é prejuízo." />
+                <CampoDecimal {...campo("roe")} label="ROE" sufixo="%" ajuda="Lucro ÷ patrimônio da empresa." />
+                {banco ? (
+                  <p className="rounded-2xl border border-dashed p-4 text-sm text-pretty text-ink-2 sm:col-span-2">
+                    <span className="font-bold text-foreground">Dívida Líquida/EBITDA fora da nota.</span> Em banco e
+                    seguradora a dívida é a matéria-prima do negócio; no lugar dela, a outra parte da saúde financeira vale
+                    o pilar inteiro.
+                  </p>
+                ) : (
+                  <CampoDecimal
+                    {...campo("dividaEbitda")}
+                    label="Dívida Líquida/EBITDA"
+                    sufixo="x"
+                    ajuda="Negativa = mais caixa que dívida. Vazia, a metade dela vale 0."
+                    className="sm:col-span-2"
+                  />
+                )}
+              </div>
+            </fieldset>
+
+            <fieldset className="grid min-w-0 gap-5">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">Proventos</legend>
+              <CampoDecimal
+                {...campo("dy")}
+                label="Dividend Yield (DY)"
+                sufixo="%"
+                ajuda={
+                  objetivo === "dividendos"
+                    ? "Dividendos dos últimos 12 meses ÷ preço. Opcional, mas vazio vale 0."
+                    : "No foco em valorização o DY não entra na nota."
+                }
+                className="sm:max-w-[calc(50%-0.75rem)]"
+              />
+            </fieldset>
+          </form>
+        </div>
+
         {/* a nota: em lg, presa no topo enquanto ela preenche os campos */}
         <section
           id="aa-nota"
@@ -290,7 +349,7 @@ export function CalculadoraAnaliseAcao() {
           <p className="sr-only" aria-live="polite">
             {resultado ? resumoParaLeitor(resultado) : ""}
           </p>
-  
+
           {resultado ? (
             <>
               <PlacarAnalise resultado={resultado} />
@@ -301,9 +360,9 @@ export function CalculadoraAnaliseAcao() {
               {faltam.length > 0 ? textoDoQueFalta(faltam) : "Confira o campo marcado: com ele certo, a nota aparece aqui."}
             </p>
           )}
-  
+
           <p className="border-t border-border/70 pt-4 text-xs leading-relaxed text-pretty text-muted-foreground">
-            Ferramenta educativa: aplica as regras desta página aos números que você digitou. Não é recomendação de
+            Ferramenta educativa: aplica as regras desta página aos números dos campos. Não é recomendação de
             compra ou venda, e não olha notícias, setor nem o futuro da empresa.
           </p>
         </section>

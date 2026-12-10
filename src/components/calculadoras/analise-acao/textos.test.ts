@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { analisarAcao, type EntradaAnalise } from "./nota";
-import { detalheDaSaude, resumoDaAnalise, resumoParaLeitor, textoDoQueFalta } from "./textos";
+import {
+  detalheDaSaude,
+  quandoFoiOPreco,
+  resumoDaAnalise,
+  resumoParaLeitor,
+  textoDoQueABuscaNaoTrouxe,
+  textoDoQueFalta,
+  VEREDITOS,
+} from "./textos";
 
 const ABCD3: EntradaAnalise = {
   objetivo: "dividendos",
@@ -95,7 +103,7 @@ describe("resumoDaAnalise", () => {
 
   it("os ajustes que a conta fez no que foi digitado", () => {
     expect(resumo({ ...ABCD3, precoAtual: 18 }).ajustes).toEqual([
-      "O preço atual está abaixo da mínima que você digitou: a conta usou a mínima.",
+      "O preço atual está abaixo da mínima informada: a conta usou a mínima.",
     ]);
     expect(resumo({ ...ABCD3, minima: 22, maxima: 22 }).ajustes).toEqual([
       "Mínima e máxima iguais: sem faixa pra comparar, o desconto contou o preço no meio dela.",
@@ -117,5 +125,40 @@ describe("frases da tela", () => {
       "Nota 62 de 100: Aguardar. Desconto de preço 4 de 25, Preço justo (P/L) 10 de 25, Eficiência (ROE) 25 de 25, Saúde financeira 23 de 25.",
     );
     expect(detalheDaSaude(r)).toBe("Dívida 12,5 de 12,5 + Tendência 10 de 12,5");
+  });
+});
+
+describe("a busca pelo código", () => {
+  // 15h UTC = meio-dia em São Paulo
+  const AGORA = new Date(Date.UTC(2026, 11, 10, 15, 0, 0));
+
+  it("diz de quando é o preço, no horário de Brasília", () => {
+    expect(quandoFoiOPreco("2026-12-10T14:00:30.000Z", AGORA)).toBe(
+      "Preço de hoje às 11:00, com até 30 minutos de atraso.",
+    );
+    // 20h07 de 9/12 em São Paulo é 23h07 UTC
+    expect(quandoFoiOPreco("2026-12-09T23:07:00.000Z", AGORA)).toBe("Último preço negociado, de 09/12 às 20:07.");
+    expect(quandoFoiOPreco(null, AGORA)).toBe("Último preço que a fonte tem.");
+    expect(quandoFoiOPreco("ontem", AGORA)).toBe("Último preço que a fonte tem.");
+  });
+
+  it("perto da meia-noite, o dia é o de São Paulo", () => {
+    // 23h30 de 10/12 em São Paulo já é 11/12 em UTC
+    const noite = new Date(Date.UTC(2026, 11, 11, 2, 30));
+    expect(quandoFoiOPreco("2026-12-10T20:00:00.000Z", noite)).toBe(
+      "Preço de hoje às 17:00, com até 30 minutos de atraso.",
+    );
+  });
+
+  it("lista o que a busca não trouxe, com artigo", () => {
+    expect(textoDoQueABuscaNaoTrouxe([])).toBeNull();
+    expect(textoDoQueABuscaNaoTrouxe(["dy"])).toBe("A busca não trouxe o Dividend Yield: preencha à mão, se tiver.");
+    expect(textoDoQueABuscaNaoTrouxe(["minima", "maxima", "roe"])).toBe(
+      "A busca não trouxe a mínima, a máxima e o ROE: preencha à mão, se tiver.",
+    );
+  });
+
+  it("o veredito fala dos números informados, digitados ou buscados", () => {
+    for (const v of Object.values(VEREDITOS)) expect(v.frase.startsWith("Pelos números informados, ")).toBe(true);
   });
 });
