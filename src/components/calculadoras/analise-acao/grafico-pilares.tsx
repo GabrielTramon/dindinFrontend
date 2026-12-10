@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { ResultadoAnalise } from "./nota";
-import { detalheDaSaude, NOME_DO_PILAR } from "./textos";
+import { detalheDaSaude, detalheDoPL, detalheDoROE, NOME_DO_PILAR } from "./textos";
 
 /*
   A nota de cada pilar (0 a 25), em barras.
@@ -34,6 +34,12 @@ export function GraficoPilares({ resultado, className }: { resultado: ResultadoA
                 style={{ width: `${(p.pontos / p.maximo) * 100}%` }}
               />
             </div>
+            {p.chave === "preco" && detalheDoPL(resultado) && (
+              <p className="text-xs text-pretty text-ink-2 tnum">{detalheDoPL(resultado)}</p>
+            )}
+            {p.chave === "eficiencia" && (
+              <p className="text-xs text-pretty text-ink-2 tnum">{detalheDoROE(resultado.regua)}</p>
+            )}
             {p.chave === "saude" && <p className="text-xs text-pretty text-ink-2 tnum">{detalheDaSaude(resultado)}</p>}
           </li>
         ))}

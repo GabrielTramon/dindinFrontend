@@ -5,10 +5,14 @@ import {
   dadosDaBrapi,
   FORMAS_DO_PEDIDO,
   GUARDAR_POR_SEGUNDOS,
-  normalizarCodigo,
   pedirCotacao,
   type AcaoDaBrapi,
 } from "./cotacao-b3";
+
+/*
+  A tradução da resposta (dadosDaBrapi, historicoDoLucro, normalizarCodigo) é
+  testada em src/domain/dados-da-acao.test.ts; aqui, o pedido.
+*/
 
 // códigos de mentira, como em todo exemplo do site
 const AGORA = new Date(Date.UTC(2026, 11, 10, 15, 0, 0));
@@ -42,123 +46,6 @@ function acao(extra: Partial<AcaoDaBrapi> = {}): AcaoDaBrapi {
     ...extra,
   };
 }
-
-describe("normalizarCodigo", () => {
-  it("aceita o código como a corretora mostra, em qualquer caixa", () => {
-    expect(normalizarCodigo(" abcd3 ")).toBe("ABCD3");
-    expect(normalizarCodigo("ABCD11")).toBe("ABCD11");
-    expect(normalizarCodigo("A1BC34")).toBe("A1BC34");
-  });
-
-  it("tira o .SA e o F do fracionário", () => {
-    expect(normalizarCodigo("abcd3.sa")).toBe("ABCD3");
-    expect(normalizarCodigo("ABCD3F")).toBe("ABCD3");
-  });
-
-  it("recusa o que não é código da B3", () => {
-    for (const texto of ["", "ABC3", "1BCD3", "ABCD", "ABCD123", "AB-CD3", "WXYZ", "ABCD3FF"]) {
-      expect(normalizarCodigo(texto), texto).toBeNull();
-    }
-  });
-});
-
-describe("dadosDaBrapi", () => {
-  it("traduz a resposta completa pros números da calculadora", () => {
-    expect(dadosDaBrapi(acao(), "ABCD3", AGORA)).toEqual({
-      codigo: "ABCD3",
-      nome: "Empresa Abcd SA",
-      preco: 40,
-      precoEm: "2026-12-10T14:00:30.000Z",
-      periodos: {
-        // 30 dias: da vela de 30 dias atrás (36,20) até hoje; o preço de agora (40) passa da máxima das velas
-        "30d": { minima: 35.7, maxima: 40, valorizacao: 10.5 },
-        // 3 meses: 91 dias, a primeira vela fecha em 30,10
-        "3m": { minima: 29.6, maxima: 40, valorizacao: 32.9 },
-        // 1 ano: a faixa de 52 semanas e a variação dela
-        "1a": { minima: 25, maxima: 45, valorizacao: 20 },
-      },
-      pl: 8,
-      roe: 27.8,
-      dividaEbitda: 2.5,
-      dy: 8.1,
-      bancoOuSeguradora: false,
-    });
-  });
-
-  it("a valorização parte do fechamento ajustado (proventos pagos no período contam)", () => {
-    const comProvento = velas(92).map((v) => (v.date <= AGORA.getTime() / 1000 - 10 * DIA_S ? { ...v, adjustedClose: v.close - 1 } : v));
-    const dados = dadosDaBrapi(acao({ historicalDataPrice: comProvento }), "ABCD3", AGORA);
-    // base de 30 dias: 36,20 ajustado pra 35,20 → 40 / 35,2 − 1 = 13,6%
-    expect(dados?.periodos["30d"]?.valorizacao).toBe(13.6);
-    // a faixa é a do preço negociado, sem ajuste
-    expect(dados?.periodos["30d"]?.minima).toBe(35.7);
-  });
-
-  it("empresa com prejuízo: a brapi não manda o P/L e a conta com o lucro por ação dá o negativo", () => {
-    const dados = dadosDaBrapi(
-      acao({ priceEarnings: null, earningsPerShare: -0.5, defaultKeyStatistics: { trailingPE: null } }),
-      "ABCD3",
-      AGORA,
-    );
-    expect(dados?.pl).toBe(-80);
-  });
-
-  it("banco e seguradora vêm marcados pelo ramo, e a dívida fica vazia sem EBITDA", () => {
-    const banco = dadosDaBrapi(
-      acao({
-        summaryProfile: { industry: "Bancos Diversificados" },
-        financialData: { returnOnEquity: 0.2, totalDebt: null, totalCash: null, ebitda: null },
-      }),
-      "EFGH4",
-      AGORA,
-    );
-    expect(banco?.bancoOuSeguradora).toBe(true);
-    expect(banco?.dividaEbitda).toBeNull();
-    expect(dadosDaBrapi(acao({ summaryProfile: { industry: "Seguradoras" } }), "EFGH3", AGORA)?.bancoOuSeguradora).toBe(
-      true,
-    );
-    expect(dadosDaBrapi(acao({ summaryProfile: { industryKey: "bancos-diversificados" } }), "EFGH3", AGORA)?.bancoOuSeguradora).toBe(
-      true,
-    );
-  });
-
-  it("dívida: caixa maior que a dívida dá negativo; EBITDA zero ou negativo não dá conta", () => {
-    expect(dadosDaBrapi(acao({ financialData: { totalDebt: 50, totalCash: 150, ebitda: 40 } }), "ABCD3", AGORA)?.dividaEbitda).toBe(
-      -2.5,
-    );
-    expect(dadosDaBrapi(acao({ financialData: { totalDebt: 50, totalCash: 10, ebitda: -5 } }), "ABCD3", AGORA)?.dividaEbitda).toBeNull();
-    // sem caixa informado, a dívida conta inteira
-    expect(dadosDaBrapi(acao({ financialData: { totalDebt: 90, ebitda: 30 } }), "ABCD3", AGORA)?.dividaEbitda).toBe(3);
-  });
-
-  it("só com a cotação (plano sem histórico nem módulos): o ano vem da faixa de 52 semanas e o resto fica vazio", () => {
-    const dados = dadosDaBrapi(
-      acao({ historicalDataPrice: undefined, summaryProfile: undefined, defaultKeyStatistics: undefined, financialData: undefined }),
-      "ABCD3",
-      AGORA,
-    );
-    expect(dados?.periodos).toEqual({ "1a": { minima: 25, maxima: 45, valorizacao: null } });
-    expect(dados).toMatchObject({ pl: 8, roe: null, dividaEbitda: null, dy: null, bancoOuSeguradora: null });
-  });
-
-  it("histórico que não cobre o período não inventa a faixa", () => {
-    const dados = dadosDaBrapi(acao({ historicalDataPrice: velas(20) }), "ABCD3", AGORA);
-    expect(dados?.periodos["30d"]).toBeUndefined();
-    expect(dados?.periodos["3m"]).toBeUndefined();
-    // com uma semana de folga (feriado, dia sem negócio), a janela vale
-    expect(dadosDaBrapi(acao({ historicalDataPrice: velas(25) }), "ABCD3", AGORA)?.periodos["30d"]).toBeDefined();
-  });
-
-  it("sem preço não há o que mostrar", () => {
-    expect(dadosDaBrapi(acao({ regularMarketPrice: null }), "ABCD3", AGORA)).toBeNull();
-    expect(dadosDaBrapi(acao({ regularMarketPrice: 0 }), "ABCD3", AGORA)).toBeNull();
-  });
-
-  it("nome igual ao código não é nome", () => {
-    expect(dadosDaBrapi(acao({ longName: null, shortName: "ABCD3" }), "ABCD3", AGORA)?.nome).toBeNull();
-  });
-});
-
 describe("criarBuscaDeCotacao", () => {
   type Pedido = { url: string; init?: RequestInit };
 

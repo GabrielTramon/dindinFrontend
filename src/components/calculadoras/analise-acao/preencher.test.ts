@@ -19,6 +19,7 @@ const DADOS: DadosDaAcao = {
   dividaEbitda: -0.35,
   dy: null,
   bancoOuSeguradora: false,
+  lucros: null,
 };
 
 describe("textosDaCotacao", () => {

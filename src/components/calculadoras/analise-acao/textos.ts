@@ -1,11 +1,14 @@
 import { dataNoFuso, FUSO_BRASIL } from "@/domain";
 import { formatarDecimal } from "@/lib/decimal";
+import { formatBRLCurto } from "@/lib/format";
 import {
   REGUA,
   type CampoAnalise,
   type ChavePilar,
   type EntradaAnalise,
+  type LucroNaNota,
   type PeriodoDoPreco,
+  type ReguaDaVez,
   type ResultadoAnalise,
   type Veredito,
 } from "./nota";
@@ -124,17 +127,66 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
     alertas.push(`P/L de ${num(pl, 1)}: o preço equivale a ${Math.round(pl)} anos do lucro de hoje.`);
   }
 
-  // ROE
+  // o lucro ao longo dos anos (o freio do P/L)
+  const l = r.lucro;
+  if (l) {
+    const periodoDaMedia = periodoDaBase(l);
+    if (l.rumo === "subindo" || l.rumo === "estavel") {
+      fortes.push(fraseDoLucro(l));
+    } else if (l.rumo === "caindo") {
+      alertas.push(`${fraseDoLucro(l)} O P/L valeu ${pct(l.fator * 100, 0)} dos pontos: P/L baixo com lucro caindo pode estar barato por um motivo.`);
+    } else if (l.rumo === "sem-media") {
+      alertas.push(`${fraseDoLucro(l)} O P/L não valeu.`);
+    } else if (pl > 0) {
+      // P/L positivo com prejuízo no balanço: os dois números não conversam (com P/L negativo, o alerta dele já diz)
+      alertas.push(`${fraseDoLucro(l)} O P/L não valeu.`);
+    }
+    if (l.anosComPrejuizo > 0 && (l.rumo === "subindo" || l.rumo === "estavel" || l.rumo === "caindo")) {
+      alertas.push(`Prejuízo em ${l.anosComPrejuizo} dos ${l.base.length} anos de ${periodoDaMedia}: o P/L valeu menos por isso.`);
+    }
+    if (l.piorAno) {
+      alertas.push(
+        `O lucro oscila: em ${l.piorAno.ano} foi ${reais(l.piorAno.lucro)}, ${pct((l.piorAno.lucro / l.media) * 100, 0)} da média de ${periodoDaMedia}. Em empresa de ciclo (petróleo, minério, aço), P/L baixo costuma aparecer no auge do lucro.`,
+      );
+    }
+    if (l.razao !== null && l.razao >= REGUA.lucro.foraDaCurva) {
+      alertas.push(
+        `Lucro ${quandoFoiOAgora(l)} ${pct((l.razao - 1) * 100, 0)} acima da média: se parte dele for pontual, o P/L de hoje parece mais barato do que é.`,
+      );
+    }
+  } else if (r.lucroFora === "curto") {
+    foraDaNota.push(
+      `O lucro tem menos de ${REGUA.lucro.anosMinimos} anos fechados pra comparar: curto demais pra dizer o rumo, o P/L valeu como está.`,
+    );
+  } else {
+    foraDaNota.push(
+      "Sem o lucro dos últimos anos (a busca de ações da B3 traz, quando a fonte tem): a nota não conferiu se o lucro está caindo, e o P/L valeu como está.",
+    );
+  }
+
+  // ROE: com o CDI, comparado com a renda fixa; sem ele, a régua fixa
   const roe = e.roe as number;
+  const { cdi, roeCheioEm, juroReal, dyCheioEm } = r.regua;
   if (roe <= 0) {
     alertas.push(`ROE de ${pct(roe, 1)}: a empresa perdeu dinheiro sobre o patrimônio.`);
-  } else if (roe >= REGUA.roe.cheioEm) {
-    fortes.push(`ROE de ${pct(roe, 1)}: acima de ${REGUA.roe.cheioEm}%, a empresa gera bom lucro com o que tem.`);
+  } else if (roe >= roeCheioEm) {
+    fortes.push(
+      cdi === null
+        ? `ROE de ${pct(roe, 1)}: acima de ${REGUA.roe.cheioEm}%, a empresa gera bom lucro com o que tem.`
+        : `ROE de ${pct(roe, 1)}: acima de ${pct(roeCheioEm, 2)} (o CDI mais ${REGUA.roe.premioSobreOCdi} pontos), a empresa ganha sobre o patrimônio mais do que a renda fixa paga, com folga.`,
+    );
     if (roe > REGUA.roe.alertaAcima) {
       alertas.push(`ROE acima de ${REGUA.roe.alertaAcima}% costuma vir de patrimônio pequeno ou de um lucro pontual: confira se ele se repete.`);
     }
-  } else if (roe < 6) {
+  } else if (cdi !== null && roe < cdi) {
+    alertas.push(
+      `ROE de ${pct(roe, 1)}: abaixo do CDI (${pct(cdi, 2)}). A empresa ganha sobre o patrimônio menos do que a renda fixa paga sem o risco da bolsa.`,
+    );
+  } else if (cdi === null && roe < 6) {
     alertas.push(`ROE de ${pct(roe, 1)}: baixo, a empresa rende pouco sobre o patrimônio.`);
+  }
+  if (cdi === null) {
+    foraDaNota.push(`Sem o CDI, o ROE foi medido pela régua fixa: ${REGUA.roe.cheioEm}% leva a nota cheia.`);
   }
 
   // saúde: dívida
@@ -158,15 +210,30 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
   if (e.objetivo === "dividendos") {
     if (e.dy === undefined) {
       foraDaNota.push("Dividend Yield ficou vazio: no foco em dividendos a parte dele na saúde financeira valeu 0.");
-    } else if (e.dy >= REGUA.dy.cheioEm) {
-      fortes.push(`Dividend Yield de ${pct(e.dy, 1)}: acima de ${REGUA.dy.cheioEm}%.`);
+    } else if (e.dy >= dyCheioEm) {
+      fortes.push(
+        juroReal === null
+          ? `Dividend Yield de ${pct(e.dy, 1)}: acima de ${REGUA.dy.cheioEm}%.`
+          : `Dividend Yield de ${pct(e.dy, 1)}: acima do juro real (${pct(juroReal, 1)}, o CDI descontada a inflação).`,
+      );
       if (e.dy > REGUA.dy.alertaAcima) {
         alertas.push(`DY acima de ${REGUA.dy.alertaAcima}% costuma vir de um dividendo extraordinário ou de um preço que caiu muito: confira se ele se repete.`);
       }
     } else if (e.dy === 0) {
       alertas.push("Sem dividendos no último ano.");
-    } else if (e.dy < REGUA.dy.cheioEm / 2) {
-      alertas.push(`Dividend Yield de ${pct(e.dy, 1)}: baixo pra quem busca dividendos.`);
+    } else if (e.dy < dyCheioEm / 2) {
+      alertas.push(
+        juroReal === null
+          ? `Dividend Yield de ${pct(e.dy, 1)}: baixo pra quem busca dividendos.`
+          : `Dividend Yield de ${pct(e.dy, 1)}: menos da metade do juro real (${pct(juroReal, 1)}). Pra quem busca renda, é pouco.`,
+      );
+    }
+    if (juroReal === null) {
+      const motivo =
+        cdi !== null && e.ipca !== undefined
+          ? "Com a inflação igual ou acima do CDI, não há juro real pra comparar"
+          : "Sem o CDI e a inflação";
+      foraDaNota.push(`${motivo}: o Dividend Yield foi medido pela régua fixa, ${REGUA.dy.cheioEm}% leva a metade cheia.`);
     }
     if (e.valorizacao !== undefined) {
       foraDaNota.push("Valorização no período: só entra na nota no foco em valorização.");
@@ -197,7 +264,152 @@ export function resumoDaAnalise(e: EntradaAnalise, r: ResultadoAnalise): ResumoD
   return { fortes, alertas, foraDaNota, ajustes };
 }
 
-/** 18,5 → "18,5"; 18 → "18" */
+/* ---------- o lucro ao longo dos anos ---------- */
+
+export const TEXTO_DO_LUCRO = {
+  titulo: "Lucro nos últimos anos",
+  /** o aviso embaixo da busca, quando ela achou a ação mas não o histórico */
+  naoVeioNaBusca: "A fonte não trouxe o lucro dos últimos anos: o P/L vale como está.",
+  agoraCurto: "12 meses",
+};
+
+/** "nos 12 meses até setembro de 2026" ou "em 2025" */
+export function quandoFoiOAgora(l: LucroNaNota): string {
+  return l.agora.ate ? `nos 12 meses até ${mesPorExtenso(l.agora.ate)}` : `em ${l.agora.ano}`;
+}
+
+/** o rótulo da coluna de agora no gráfico: "12 meses" ou o ano */
+export function rotuloDoAgora(l: LucroNaNota): string {
+  return l.agora.ate ? TEXTO_DO_LUCRO.agoraCurto : String(l.agora.ano);
+}
+
+/** "2021 a 2025" (os anos da média) */
+export function periodoDaBase(l: LucroNaNota): string {
+  const primeiro = l.base[0]!.ano;
+  const ultimo = l.base[l.base.length - 1]!.ano;
+  return primeiro === ultimo ? String(primeiro) : `${primeiro} a ${ultimo}`;
+}
+
+/** a legenda da linha da média, em cima do gráfico: "Média de 2021 a 2025: R$ 114 bi" */
+export function legendaDaMedia(l: LucroNaNota): string {
+  return `Média de ${periodoDaBase(l)}: ${reais(l.media)}`;
+}
+
+/** a frase do rumo do lucro, com os números que a geraram (embaixo do gráfico e no resumo) */
+export function fraseDoLucro(l: LucroNaNota): string {
+  const quando = quandoFoiOAgora(l);
+  const periodo = periodoDaBase(l);
+  const media = `a média de ${periodo} (${reais(l.media)} por ano)`;
+  switch (l.rumo) {
+    case "subindo":
+      return `Lucro subindo: ${reais(l.agora.lucro)} ${quando}, ${pct((l.razao! - 1) * 100, 0)} acima d${media}.`;
+    case "estavel":
+      return `Lucro estável: ${reais(l.agora.lucro)} ${quando}, perto d${media}.`;
+    case "caindo":
+      return `Lucro caindo: ${reais(l.agora.lucro)} ${quando}, ${pct((1 - l.razao!) * 100, 0)} abaixo d${media}.`;
+    case "prejuizo":
+      return `Prejuízo ${quando}: ${reais(l.agora.lucro)}.`;
+    case "sem-media":
+      return `De ${periodo}, a soma deu prejuízo (${reais(l.media)} por ano): o lucro ${quando} (${reais(l.agora.lucro)}) ainda não tem histórico que o sustente.`;
+  }
+}
+
+/** a linha embaixo da barra do P/L: quanto ele valeu pelo lucro; null sem histórico */
+export function detalheDoPL(r: ResultadoAnalise): string | null {
+  const l = r.lucro;
+  if (!l) return null;
+  if (l.fator >= 1) return "Lucro na média dos anos ou acima: o P/L valeu inteiro.";
+  const valeu = `Valeu ${pct(l.fator * 100, 0)}`;
+  switch (l.rumo) {
+    case "prejuizo":
+      return `${valeu}: prejuízo ${quandoFoiOAgora(l)}.`;
+    case "sem-media":
+      return `${valeu}: prejuízo na soma de ${periodoDaBase(l)}.`;
+    case "caindo":
+      return `${valeu}: lucro ${pct((1 - l.razao!) * 100, 0)} abaixo da média de ${periodoDaBase(l)}${l.anosComPrejuizo > 0 ? ", com ano de prejuízo" : ""}.`;
+    default:
+      return `${valeu}: prejuízo em ${l.anosComPrejuizo} dos ${l.base.length} anos da média.`;
+  }
+}
+
+/** a dica e a tabela do gráfico: "R$ 14,1 bi" de lucro ou "Prejuízo de R$ 40 mi" */
+export function lucroDoPeriodo(lucro: number): string {
+  return lucro < 0 ? `Prejuízo de ${formatBRLCurto(-lucro)}` : `Lucro de ${formatBRLCurto(lucro)}`;
+}
+
+/** o que o leitor de tela ouve do gráfico do lucro */
+export function resumoDoGraficoDoLucro(l: LucroNaNota): string {
+  const anos = l.base.map((a) => `${a.ano}: ${reais(a.lucro)}`).join("; ");
+  return `Lucro de cada ano, ${anos}; ${rotuloDoAgora(l)}: ${reais(l.agora.lucro)}. ${fraseDoLucro(l)}`;
+}
+
+/** R$ curto, com o sinal de menos tipográfico: "R$ 14,1 bi", "−R$ 40 mi" */
+export function reais(v: number): string {
+  return v < 0 ? `−${formatBRLCurto(-v)}` : formatBRLCurto(v);
+}
+
+/* ---------- a renda fixa na régua (CDI e inflação) ---------- */
+
+export const TEXTO_DA_REGUA = {
+  legenda: "Renda fixa de hoje",
+  intro:
+    "A régua do ROE e do Dividend Yield: a ação é comparada com o que a renda fixa paga. Os números vêm do Banco Central; troque se quiser comparar com outra taxa (ação dos EUA: os juros de lá).",
+  cdi: "CDI (ao ano)",
+  ipca: "Inflação em 12 meses (IPCA)",
+  voltar: "Usar os números de hoje",
+  semCdi: "Sem o CDI, o ROE e o DY usam a régua fixa (15% e 6%).",
+};
+
+/** a ajuda embaixo do campo do CDI: de onde e de quando ele veio, se veio do Banco Central */
+export function ajudaDoCdi(em: string | null, mexeu: boolean): string {
+  if (em && !mexeu) return `Banco Central, ${dataCurta(em)}. ROE igual a ele vale metade; com 5 pontos a mais, tudo.`;
+  return "ROE igual a ele vale metade; com 5 pontos a mais, tudo. Vazio, a régua fixa.";
+}
+
+/** a ajuda embaixo do campo da inflação */
+export function ajudaDoIpca(em: string | null, mexeu: boolean): string {
+  if (em && !mexeu) return `Banco Central, os 12 meses até ${mesPorExtenso(em)}.`;
+  return "Inflação dos últimos 12 meses. Com o CDI, dá o juro real.";
+}
+
+/** "Juro real: 8,6% ao ano (o CDI descontada a inflação). É com ele que o DY é comparado." */
+export function linhaDoJuroReal(regua: ReguaDaVez): string {
+  if (regua.cdi === null) return TEXTO_DA_REGUA.semCdi;
+  if (regua.juroReal === null) return "Sem juro real pra comparar: o DY usa a régua fixa de 6%.";
+  return `Juro real: ${pct(regua.juroReal, 1)} ao ano (o CDI descontada a inflação). É com ele que o DY é comparado.`;
+}
+
+/** a linha embaixo da barra do ROE: a régua que a conta usou */
+export function detalheDoROE(regua: ReguaDaVez): string {
+  if (regua.cdi === null) return `Régua fixa: ${pct(REGUA.roe.cheioEm, 0)} vale tudo.`;
+  return `Régua do CDI: ${pct(regua.cdi, 2)} vale metade; ${pct(regua.roeCheioEm, 2)}, tudo.`;
+}
+
+/** "2026-12-09" → "09/12/2026" */
+function dataCurta(iso: string): string {
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
+
+const MESES = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+/** "2026-10-01" → "outubro de 2026" */
+function mesPorExtenso(iso: string): string {
+  return `${MESES[Number(iso.slice(5, 7)) - 1] ?? iso.slice(5, 7)} de ${iso.slice(0, 4)}`;
+}
+
 /* ---------- a busca pelo código ---------- */
 
 /** de onde vêm os números da busca (a tela dá o crédito) */

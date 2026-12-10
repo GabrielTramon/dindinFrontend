@@ -4,6 +4,9 @@ import {
   conferirEntrada,
   fatorDosFundamentos,
   inteirosQueSomam,
+  juroReal,
+  lucroNaNota,
+  motivoSemLucro,
   pontosDaDivida,
   pontosDaTendencia,
   pontosDoDesconto,
@@ -11,9 +14,11 @@ import {
   pontosDoPL,
   pontosDoROE,
   posicaoNaFaixa,
+  reguaDaVez,
   vereditoDaNota,
   type EntradaAnalise,
-} from "./nota";
+  type HistoricoDoLucro,
+} from "./analise-acao";
 
 /** ABCD3 (de mentira), foco em dividendos: o primeiro exemplo do plano */
 const ABCD3: EntradaAnalise = {
@@ -69,6 +74,164 @@ describe("ROE", () => {
     [50, 25],
   ])("ROE %s%% vale %s", (roe, pontos) => {
     expect(pontosDoROE(roe)).toBeCloseTo(pontos, 9);
+  });
+});
+
+describe("a renda fixa na régua (CDI e juro real)", () => {
+  it.each([
+    [-5, 0],
+    [0, 0],
+    [6.825, 6.25], // metade do CDI: um quarto do pilar
+    [13.65, 12.5], // igual ao CDI: metade
+    [16.15, 18.75], // meio caminho do prêmio
+    [18.65, 25], // CDI + 5: cheio
+    [40, 25],
+  ])("com CDI de 13,65%%, ROE %s%% vale %s", (roe, pontos) => {
+    expect(pontosDoROE(roe, 13.65)).toBeCloseTo(pontos, 9);
+  });
+
+  it("sem CDI (ou com CDI zero), o ROE volta pra régua fixa de 15%", () => {
+    expect(pontosDoROE(9)).toBeCloseTo(15, 9);
+    expect(pontosDoROE(9, 0)).toBeCloseTo(15, 9);
+  });
+
+  it("juro real: o CDI descontada a inflação, composto (não a subtração)", () => {
+    expect(juroReal(13.65, 4.63)).toBeCloseTo(8.62085, 4);
+    expect(juroReal(10, 0)).toBeCloseTo(10, 9);
+    expect(juroReal(4, 5)).toBeLessThan(0);
+  });
+
+  it("o DY é medido pelo juro real quando há CDI e inflação", () => {
+    expect(pontosDoDY(4.3104, 8.6208)).toBeCloseTo(6.25, 9);
+    expect(pontosDoDY(9, 8.6208)).toBeCloseTo(12.5, 9);
+    // sem régua informada, a fixa de 6%
+    expect(pontosDoDY(3)).toBeCloseTo(6.25, 9);
+  });
+
+  it("reguaDaVez: a renda fixa quando dá, a régua fixa quando falta", () => {
+    expect(reguaDaVez({ cdi: 13.65, ipca: 4.63 })).toEqual({
+      cdi: 13.65,
+      roeCheioEm: 18.65,
+      juroReal: expect.closeTo(8.62085, 4),
+      dyCheioEm: expect.closeTo(8.62085, 4),
+    });
+    expect(reguaDaVez({})).toEqual({ cdi: null, roeCheioEm: 15, juroReal: null, dyCheioEm: 6 });
+    // só o CDI: o ROE usa ele, o DY volta pra fixa
+    expect(reguaDaVez({ cdi: 13.65 })).toEqual({ cdi: 13.65, roeCheioEm: 18.65, juroReal: null, dyCheioEm: 6 });
+    // inflação acima do CDI: sem juro real pra comparar, o DY volta pra fixa
+    expect(reguaDaVez({ cdi: 4, ipca: 5 })).toMatchObject({ juroReal: null, dyCheioEm: 6 });
+  });
+
+  it("analisarAcao usa a régua da vez: ROE abaixo do CDI e DY abaixo do juro real pesam mais", () => {
+    const fixa = analisarAcao(ABCD3)!;
+    const hoje = analisarAcao({ ...ABCD3, cdi: 13.65, ipca: 4.63 })!;
+    // ROE 18%: cheio na régua fixa; com CDI de 13,65%, 12,5 + 12,5 × 4,35/5
+    expect(fixa.pilares[2].pontos).toBe(25);
+    expect(hoje.pilares[2].pontos).toBeCloseTo(12.5 + 12.5 * (4.35 / 5), 9);
+    // DY 7%: cheio na fixa; abaixo do juro real de 8,62%
+    expect(fixa.saude[1].pontos).toBe(12.5);
+    expect(hoje.saude[1].pontos).toBeCloseTo(12.5 * (7 / juroReal(13.65, 4.63)), 9);
+    expect(hoje.nota).toBeLessThan(fixa.nota);
+    expect(hoje.regua).toMatchObject({ cdi: 13.65, roeCheioEm: 18.65 });
+  });
+
+  it("CDI zero ou negativo é erro de campo; vazio só volta a régua fixa", () => {
+    expect(conferirEntrada({ ...ABCD3, cdi: 0 }).erros).toEqual({ cdi: "Precisa ser maior que zero." });
+    expect(analisarAcao({ ...ABCD3, cdi: -1 })).toBeNull();
+    expect(conferirEntrada({ ...ABCD3, cdi: undefined, ipca: undefined }).erros).toEqual({});
+  });
+});
+
+/** lucros em bilhões, do ano `de` em diante, e os 12 meses até `ate` */
+function historico(de: number, lucros: number[], doze?: { ate: string; lucro: number }): HistoricoDoLucro {
+  return {
+    anos: lucros.map((l, i) => ({ ano: de + i, lucro: l * 1e9 })),
+    ultimos12Meses: doze ? { ate: doze.ate, lucro: doze.lucro * 1e9 } : null,
+  };
+}
+
+describe("o lucro ao longo dos anos", () => {
+  it("agora são os 12 meses que vão além do último ano; a média, os 5 anos fechados antes", () => {
+    // o caso do BBAS3 em 10/12/2026: 14,1 bi contra a média de 25,7 bi
+    const l = lucroNaNota(historico(2020, [13.3, 19.7, 29.8, 33.2, 29.2, 16.8], { ate: "2026-09-30", lucro: 14.1 }))!;
+    expect(l.agora).toEqual({ ano: 2026, ate: "2026-09-30", lucro: 14.1e9 });
+    expect(l.base.map((a) => a.ano)).toEqual([2021, 2022, 2023, 2024, 2025]);
+    expect(l.media).toBeCloseTo(25.74e9, -6);
+    expect(l.razao).toBeCloseTo(0.5478, 4);
+    expect(l.rumo).toBe("caindo");
+    expect(l.fator).toBeCloseTo(0.5478, 4);
+  });
+
+  it("sem os 12 meses (ou com eles no mesmo ano fechado), agora é o último ano e a média, os 5 antes dele", () => {
+    const semDoze = lucroNaNota(historico(2019, [10, 10, 10, 10, 10, 12]))!;
+    expect(semDoze.agora).toEqual({ ano: 2024, ate: null, lucro: 12e9 });
+    expect(semDoze.base.map((a) => a.ano)).toEqual([2019, 2020, 2021, 2022, 2023]);
+    expect(semDoze.rumo).toBe("subindo");
+
+    const dozeDoAno = lucroNaNota(historico(2019, [10, 10, 10, 10, 10, 12], { ate: "2024-12-31", lucro: 12 }))!;
+    expect(dozeDoAno.agora.ate).toBeNull();
+  });
+
+  it("o nome do rumo: 10% pra cima ou pra baixo da média é estável", () => {
+    const rumo = (agora: number) => lucroNaNota(historico(2021, [10, 10, 10, 10, 10], { ate: "2026-09-30", lucro: agora }))!.rumo;
+    expect(rumo(11)).toBe("subindo");
+    expect(rumo(10.5)).toBe("estavel");
+    expect(rumo(9)).toBe("estavel");
+    expect(rumo(8.9)).toBe("caindo");
+  });
+
+  it("acima da média nada sobe; abaixo, o P/L vale a mesma proporção; prejuízo agora zera", () => {
+    const fator = (agora: number) => lucroNaNota(historico(2021, [10, 10, 10, 10, 10], { ate: "2026-09-30", lucro: agora }))!.fator;
+    expect(fator(30)).toBe(1);
+    expect(fator(10)).toBe(1);
+    expect(fator(7)).toBeCloseTo(0.7, 9);
+    expect(fator(0)).toBe(0);
+    expect(fator(-2)).toBe(0);
+    expect(lucroNaNota(historico(2021, [10, 10, 10, 10, 10], { ate: "2026-09-30", lucro: -2 }))!.rumo).toBe("prejuizo");
+  });
+
+  it("cada ano com prejuízo na média tira a parte dele; média negativa zera", () => {
+    const umPrejuizo = lucroNaNota(historico(2021, [10, -5, 10, 10, 10], { ate: "2026-09-30", lucro: 10 }))!;
+    expect(umPrejuizo.anosComPrejuizo).toBe(1);
+    expect(umPrejuizo.fator).toBeCloseTo(0.8, 9);
+
+    const mediaNegativa = lucroNaNota(historico(2021, [-10, -5, 1, 1, 1], { ate: "2026-09-30", lucro: 3 }))!;
+    expect(mediaNegativa.rumo).toBe("sem-media");
+    expect(mediaNegativa.razao).toBeNull();
+    expect(mediaNegativa.fator).toBe(0);
+  });
+
+  it("o ano que fica abaixo da metade da média é marcado (lucro que oscila)", () => {
+    // PETR4: 107, 189, 125, 37 e 111 bi
+    const l = lucroNaNota(historico(2021, [107.3, 189, 125.2, 37, 110.6], { ate: "2026-09-30", lucro: 140.7 }))!;
+    expect(l.piorAno).toEqual({ ano: 2024, lucro: 37e9 });
+    expect(lucroNaNota(historico(2021, [10, 9, 11, 10, 8], { ate: "2026-09-30", lucro: 10 }))!.piorAno).toBeNull();
+  });
+
+  it("histórico que não veio ou curto (menos de 3 anos na média) fica fora", () => {
+    expect(lucroNaNota(undefined)).toBeNull();
+    expect(motivoSemLucro(undefined)).toBe("sem-historico");
+    expect(motivoSemLucro({ anos: [], ultimos12Meses: null })).toBe("sem-historico");
+    const curto = historico(2024, [10, 12], { ate: "2026-09-30", lucro: 5 });
+    expect(lucroNaNota(curto)).toBeNull();
+    expect(motivoSemLucro(curto)).toBe("curto");
+    expect(motivoSemLucro(historico(2023, [10, 12, 11], { ate: "2026-09-30", lucro: 5 }))).toBeNull();
+  });
+
+  it("na nota: o lucro caindo freia o P/L e, por ele, o desconto; sem histórico, tudo como antes", () => {
+    const sem = analisarAcao(ABCD3)!;
+    const caindo = analisarAcao({ ...ABCD3, lucros: historico(2021, [10, 10, 10, 10, 10], { ate: "2026-09-30", lucro: 6 }) })!;
+    const subindo = analisarAcao({ ...ABCD3, lucros: historico(2021, [10, 10, 10, 10, 10], { ate: "2026-09-30", lucro: 15 }) })!;
+
+    expect(sem.lucro).toBeNull();
+    expect(sem.lucroFora).toBe("sem-historico");
+    expect(subindo.nota).toBe(sem.nota);
+    expect(subindo.lucroFora).toBeNull();
+
+    expect(caindo.pilares[1].pontos).toBeCloseTo(25 * 0.6, 9);
+    // fator dos fundamentos: (15 + 25) ÷ 50 = 0,8; a posição 0,8 → 25 × 0,8 × 0,8
+    expect(caindo.pilares[0].pontos).toBeCloseTo(25 * 0.8 * 0.8, 9);
+    expect(caindo.nota).toBeLessThan(sem.nota);
   });
 });
 
@@ -164,28 +327,32 @@ describe("analisarAcao", () => {
   it("empresa com prejuízo nunca chega a Boa oportunidade, com o resto todo perfeito", () => {
     for (const objetivo of ["dividendos", "valorizacao"] as const) {
       for (const banco of [false, true]) {
-        for (const [pl, roe] of [
-          [-5, 30],
-          [0, 30],
-          [8, -10],
-          [8, 0],
-          [-5, -10],
-        ]) {
-          const r = analisarAcao({
-            objetivo,
-            bancoOuSeguradora: banco,
-            periodo: "1a",
-            precoAtual: 10,
-            minima: 10,
-            maxima: 20,
-            valorizacao: 50,
-            pl,
-            roe,
-            dividaEbitda: -1,
-            dy: 20,
-          })!;
-          expect(r.nota).toBeLessThanOrEqual(63);
-          expect(r.veredito).not.toBe("boa");
+        // com e sem a renda fixa na régua (CDI baixo deixa o ROE e o DY cheios mais fácil)
+        for (const renda of [{}, { cdi: 13.65, ipca: 4.63 }, { cdi: 2, ipca: 0 }]) {
+          for (const [pl, roe] of [
+            [-5, 30],
+            [0, 30],
+            [8, -10],
+            [8, 0],
+            [-5, -10],
+          ]) {
+            const r = analisarAcao({
+              objetivo,
+              bancoOuSeguradora: banco,
+              periodo: "1a",
+              precoAtual: 10,
+              minima: 10,
+              maxima: 20,
+              valorizacao: 50,
+              pl,
+              roe,
+              dividaEbitda: -1,
+              dy: 20,
+              ...renda,
+            })!;
+            expect(r.nota).toBeLessThanOrEqual(63);
+            expect(r.veredito).not.toBe("boa");
+          }
         }
       }
     }

@@ -15,184 +15,20 @@
   (por processo) a primeira forma que deu certo, pra não gastar pedido à toa.
   Os números chegam como a calculadora usa: porcentagem em pontos (18 = 18%),
   arredondados.
+
+  O lucro ao longo dos anos (a DRE anual e a trimestral) vai na forma mais
+  completa do mesmo pedido. Em 10/12/2026 o plano da chave do dono aceitava,
+  mas pode ser recurso de período de teste: se a brapi passar a recusar, a
+  busca cai pra forma de antes e só o histórico some (a nota avisa).
+
+  As peças puras (tipos, dadosDaBrapi, historicoDoLucro, normalizarCodigo, as
+  formas do pedido) moram em src/domain/dados-da-acao.ts, que o alerta de
+  ações do backend também usa; este arquivo reexporta tudo de lá.
 */
 
-export type PeriodoDaFaixa = "30d" | "3m" | "1a";
+import { BRAPI_URL, dadosDaBrapi, FORMAS_DO_PEDIDO, type AcaoDaBrapi, type DadosDaAcao } from "@/domain/dados-da-acao";
 
-export interface FaixaDoPeriodo {
-  minima: number;
-  maxima: number;
-  /** quanto o preço andou no período, em % (já conta os proventos pagos nele) */
-  valorizacao: number | null;
-}
-
-export interface DadosDaAcao {
-  codigo: string;
-  nome: string | null;
-  preco: number;
-  /** quando a bolsa registrou esse preço (ISO) */
-  precoEm: string | null;
-  periodos: Partial<Record<PeriodoDaFaixa, FaixaDoPeriodo>>;
-  pl: number | null;
-  /** % */
-  roe: number | null;
-  /** (dívida total − caixa) ÷ EBITDA */
-  dividaEbitda: number | null;
-  /** % dos últimos 12 meses */
-  dy: number | null;
-  /** pelo ramo que a brapi informa; null = a resposta não disse */
-  bancoOuSeguradora: boolean | null;
-}
-
-/** "petr4", " PETR4.SA ", "PETR4F" (fracionário) → "PETR4"; null se não parece código da B3 */
-export function normalizarCodigo(texto: string): string | null {
-  const limpo = texto
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, "")
-    .replace(/\.SA$/, "");
-  const achado = /^([A-Z][A-Z0-9]{3}\d{1,2})F?$/.exec(limpo);
-  return achado ? achado[1] : null;
-}
-
-/* ---------- a resposta da brapi (só o que a calculadora lê) ---------- */
-
-interface VelaDaBrapi {
-  date?: number | null;
-  high?: number | null;
-  low?: number | null;
-  close?: number | null;
-  adjustedClose?: number | null;
-}
-
-export interface AcaoDaBrapi {
-  symbol?: string | null;
-  longName?: string | null;
-  shortName?: string | null;
-  regularMarketPrice?: number | null;
-  regularMarketTime?: string | null;
-  fiftyTwoWeekLow?: number | null;
-  fiftyTwoWeekHigh?: number | null;
-  priceEarnings?: number | null;
-  earningsPerShare?: number | null;
-  historicalDataPrice?: VelaDaBrapi[] | null;
-  summaryProfile?: { industry?: string | null; industryKey?: string | null } | null;
-  defaultKeyStatistics?: {
-    trailingPE?: number | null;
-    dividendYield?: number | null;
-    "52WeekChange"?: number | null;
-  } | null;
-  financialData?: {
-    returnOnEquity?: number | null;
-    totalDebt?: number | null;
-    totalCash?: number | null;
-    ebitda?: number | null;
-  } | null;
-}
-
-const DIA = 86_400_000;
-/** a janela começa com até uma semana de folga (feriado, ação que não negociou) */
-const FOLGA_DA_JANELA = 7 * DIA;
-const JANELA: Record<"30d" | "3m", number> = { "30d": 30 * DIA, "3m": 91 * DIA };
-
-function numero(valor: unknown): number | null {
-  return typeof valor === "number" && Number.isFinite(valor) ? valor : null;
-}
-
-function arredondar(valor: number, casas: number): number {
-  const fator = 10 ** casas;
-  const r = Math.round(valor * fator) / fator;
-  return Object.is(r, -0) ? 0 : r;
-}
-
-function faixaDasVelas(velas: readonly VelaDaBrapi[], preco: number, desde: number): FaixaDoPeriodo | null {
-  const janela = velas
-    .filter((v) => numero(v.date) !== null && (v.date as number) * 1000 >= desde)
-    .sort((a, b) => (a.date as number) - (b.date as number));
-  const primeira = janela[0];
-  // histórico que começa bem depois do início do período não cobre o período
-  if (!primeira || (primeira.date as number) * 1000 > desde + FOLGA_DA_JANELA) return null;
-
-  const minimas = janela.map((v) => numero(v.low) ?? numero(v.close)).filter((n): n is number => n !== null && n > 0);
-  const maximas = janela.map((v) => numero(v.high) ?? numero(v.close)).filter((n): n is number => n !== null && n > 0);
-  if (minimas.length === 0 || maximas.length === 0) return null;
-
-  // o fechamento ajustado (proventos e desdobramentos) conversa com o preço de hoje
-  const base = numero(primeira.adjustedClose) ?? numero(primeira.close);
-  return {
-    // o preço de agora entra na faixa: a vela de hoje pode ainda não ter chegado
-    minima: arredondar(Math.min(...minimas, preco), 2),
-    maxima: arredondar(Math.max(...maximas, preco), 2),
-    valorizacao: base !== null && base > 0 ? arredondar((preco / base - 1) * 100, 1) : null,
-  };
-}
-
-function faixaDoAno(acao: AcaoDaBrapi, preco: number): FaixaDoPeriodo | null {
-  const minima = numero(acao.fiftyTwoWeekLow);
-  const maxima = numero(acao.fiftyTwoWeekHigh);
-  if (minima === null || maxima === null || minima <= 0 || maxima < minima) return null;
-  const variacao = numero(acao.defaultKeyStatistics?.["52WeekChange"]);
-  return {
-    minima: arredondar(Math.min(minima, preco), 2),
-    maxima: arredondar(Math.max(maxima, preco), 2),
-    valorizacao: variacao === null ? null : arredondar(variacao * 100, 1),
-  };
-}
-
-function plDaAcao(acao: AcaoDaBrapi, preco: number): number | null {
-  const pronto = numero(acao.priceEarnings) ?? numero(acao.defaultKeyStatistics?.trailingPE);
-  if (pronto !== null) return arredondar(pronto, 1);
-  // com prejuízo a brapi não manda o P/L: a conta com o lucro por ação dá o negativo
-  const lpa = numero(acao.earningsPerShare);
-  return lpa === null || lpa === 0 ? null : arredondar(preco / lpa, 1);
-}
-
-function dividaDaAcao(acao: AcaoDaBrapi): number | null {
-  const divida = numero(acao.financialData?.totalDebt);
-  const ebitda = numero(acao.financialData?.ebitda);
-  // EBITDA zero ou negativo: a razão não diz nada
-  if (divida === null || ebitda === null || ebitda <= 0) return null;
-  const caixa = numero(acao.financialData?.totalCash) ?? 0;
-  return arredondar((divida - caixa) / ebitda, 2);
-}
-
-function ehBancoOuSeguradora(acao: AcaoDaBrapi): boolean | null {
-  const ramo = acao.summaryProfile?.industry ?? acao.summaryProfile?.industryKey;
-  if (!ramo) return null;
-  return /banc|segur/i.test(ramo);
-}
-
-/** A resposta da brapi → os números da calculadora; null se nem preço veio. */
-export function dadosDaBrapi(acao: AcaoDaBrapi, codigo: string, agora: Date): DadosDaAcao | null {
-  const preco = numero(acao.regularMarketPrice);
-  if (preco === null || preco <= 0) return null;
-
-  const velas = acao.historicalDataPrice ?? [];
-  const periodos: Partial<Record<PeriodoDaFaixa, FaixaDoPeriodo>> = {};
-  for (const p of ["30d", "3m"] as const) {
-    const faixa = faixaDasVelas(velas, preco, agora.getTime() - JANELA[p]);
-    if (faixa) periodos[p] = faixa;
-  }
-  const ano = faixaDoAno(acao, preco);
-  if (ano) periodos["1a"] = ano;
-
-  const roe = numero(acao.financialData?.returnOnEquity);
-  const dy = numero(acao.defaultKeyStatistics?.dividendYield);
-  const nome = acao.longName?.trim() || acao.shortName?.trim() || null;
-
-  return {
-    codigo,
-    nome: nome === codigo ? null : nome,
-    preco: arredondar(preco, 2),
-    precoEm: acao.regularMarketTime ?? null,
-    periodos,
-    pl: plDaAcao(acao, preco),
-    roe: roe === null ? null : arredondar(roe * 100, 1),
-    dividaEbitda: dividaDaAcao(acao),
-    dy: dy === null ? null : arredondar(dy * 100, 1),
-    bancoOuSeguradora: ehBancoOuSeguradora(acao),
-  };
-}
+export * from "@/domain/dados-da-acao";
 
 /* ---------- a busca ---------- */
 
@@ -201,16 +37,8 @@ export type ResultadoDaBusca =
   | { tipo: "nao-achou" }
   | { tipo: "fora-do-ar"; motivo: "sem-token" | "plano" | "limite" | "falha" };
 
-export const BRAPI_URL = "https://brapi.dev/api/quote";
-
 /** a brapi atualiza o preço a cada 30 min no plano gratuito: guardar mais que isso não ajuda */
 export const GUARDAR_POR_SEGUNDOS = 1800;
-
-const MODULOS = "modules=summaryProfile,defaultKeyStatistics,financialData";
-const HISTORICO = "range=3mo&interval=1d";
-
-/** da mais completa pra mais simples: o plano que recusar uma parte cai pra próxima */
-export const FORMAS_DO_PEDIDO: readonly string[] = [`${HISTORICO}&${MODULOS}`, MODULOS, HISTORICO, ""];
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 

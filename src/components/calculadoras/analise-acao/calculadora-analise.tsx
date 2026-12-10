@@ -5,29 +5,39 @@ import { useMemo, useState } from "react";
 import { ctaClasses } from "@/components/layout/cta-link";
 import { Segmented } from "@/components/ui/segmented";
 import type { DadosDaAcao } from "@/lib/cotacao-b3";
-import { lerDecimal } from "@/lib/decimal";
+import { formatarDecimal, lerDecimal } from "@/lib/decimal";
+import type { JurosDeReferencia } from "@/lib/juros-bcb";
 import { cn } from "@/lib/utils";
 import { BuscaPorCodigo, useBuscaDeCotacao } from "./busca-por-codigo";
 import { CampoDecimal } from "./campo-decimal";
 import {
   analisarAcao,
   conferirEntrada,
+  lucroNaNota,
+  reguaDaVez,
   type CampoAnalise,
+  type CampoDaRegua,
   type EntradaAnalise,
   type Objetivo,
   type PeriodoDoPreco,
 } from "./nota";
+import { GraficoLucro } from "./grafico-lucro";
 import { GraficoPilares } from "./grafico-pilares";
 import { NotaFlutuante } from "./nota-flutuante";
 import { PlacarAnalise } from "./placar-analise";
 import { camposSemDado, textosDaCotacao, textosDaFaixa } from "./preencher";
 import { ResumoAnalise } from "./resumo-analise";
 import {
+  ajudaDoCdi,
+  ajudaDoIpca,
+  linhaDoJuroReal,
   NOME_DO_PERIODO,
   quandoFoiOPreco,
   resumoDaAnalise,
   resumoParaLeitor,
   TEXTO_DA_BUSCA,
+  TEXTO_DA_REGUA,
+  TEXTO_DO_LUCRO,
   textoDoQueABuscaNaoTrouxe,
   textoDoQueFalta,
 } from "./textos";
@@ -43,9 +53,14 @@ import {
   depois da busca troca a mínima, a máxima e a valorização que ela trouxe (as
   que a pessoa mexeu ficam como estão).
 
-  Nada é salvo e nenhum campo vem preenchido: o dindin não sugere ação nem
-  número. A conta é a de nota.ts; as frases, as de textos.ts; o que a busca
+  Nada é salvo e nenhum campo da ação vem preenchido: o dindin não sugere ação
+  nem número. A conta é a de nota.ts; as frases, as de textos.ts; o que a busca
   põe em cada campo, preencher.ts.
+
+  A exceção são os dois campos da renda fixa (CDI e inflação de 12 meses), a
+  régua do ROE e do DY: chegam do Banco Central pela página (`juros`, lidos no
+  servidor uma vez por dia), dá pra trocar, e nem a busca nem o "Limpar" mexem
+  neles — não são da ação.
 
   Em lg são duas colunas: os campos à esquerda e o cartão da nota (o placar e
   a nota de cada pilar) à direita, preso no topo enquanto ela rola pelos
@@ -91,11 +106,23 @@ const PERIODOS: readonly { value: PeriodoDoPreco; label: string }[] = [
   { value: "1a", label: NOME_DO_PERIODO["1a"] },
 ];
 
-export function CalculadoraAnaliseAcao() {
+type TextosDaRegua = Record<CampoDaRegua, string>;
+
+/** o CDI e a inflação que o Banco Central deu, como texto de campo ("13,65"); vazio se não veio */
+function reguaDoBancoCentral(juros: JurosDeReferencia): TextosDaRegua {
+  return {
+    cdi: juros.cdi ? formatarDecimal(juros.cdi.valor, 2) : "",
+    ipca: juros.ipca ? formatarDecimal(juros.ipca.valor, 2) : "",
+  };
+}
+
+export function CalculadoraAnaliseAcao({ juros }: { juros: JurosDeReferencia }) {
   const [objetivo, setObjetivo] = useState<Objetivo>("dividendos");
   const [banco, setBanco] = useState(false);
   const [periodo, setPeriodo] = useState<PeriodoDoPreco>("1a");
   const [textos, setTextos] = useState<Textos>(VAZIO);
+  const deHoje = useMemo(() => reguaDoBancoCentral(juros), [juros]);
+  const [textosDaRegua, setTextosDaRegua] = useState<TextosDaRegua>(deHoje);
   // a última ação que a busca trouxe, e quando
   const [cotacao, setCotacao] = useState<{ dados: DadosDaAcao; em: Date } | null>(null);
 
@@ -121,8 +148,13 @@ export function CalculadoraAnaliseAcao() {
       // banco: o campo some e a dívida não entra (o texto fica, se ela desmarcar)
       dividaEbitda: banco ? undefined : ler("dividaEbitda"),
       dy: ler("dy"),
+      cdi: lerDecimal(textosDaRegua.cdi),
+      // a inflação pode ser negativa (deflação)
+      ipca: lerDecimal(textosDaRegua.ipca, { negativo: true }),
+      // o histórico do lucro só vem da busca (não há campo pra ele)
+      lucros: cotacao?.dados.lucros ?? undefined,
     };
-  }, [objetivo, banco, periodo, textos]);
+  }, [objetivo, banco, periodo, textos, textosDaRegua, cotacao]);
 
   const { faltam, erros } = conferirEntrada(entrada);
   const resultado = useMemo(() => analisarAcao(entrada), [entrada]);
@@ -137,6 +169,21 @@ export function CalculadoraAnaliseAcao() {
       onChange: (t: string) => setTextos((atual) => ({ ...atual, [c]: t })),
       erro: erros[c],
       negativo: ACEITA_NEGATIVO.has(c),
+    };
+  }
+
+  const regua = reguaDaVez(entrada);
+  // o gráfico aparece com o histórico, mesmo antes de a nota sair (falta campo)
+  const lucro = useMemo(() => lucroNaNota(entrada.lucros), [entrada.lucros]);
+  const mexeuNaRegua = textosDaRegua.cdi !== deHoje.cdi || textosDaRegua.ipca !== deHoje.ipca;
+
+  function campoDaRegua(c: CampoDaRegua) {
+    return {
+      id: `aa-${c}`,
+      value: textosDaRegua[c],
+      onChange: (t: string) => setTextosDaRegua((atual) => ({ ...atual, [c]: t })),
+      erro: erros[c],
+      negativo: c === "ipca",
     };
   }
 
@@ -173,6 +220,7 @@ export function CalculadoraAnaliseAcao() {
           camposSemDado(cotacao.dados, { periodo, objetivo, banco }).filter((c) => textos[c] === ""),
         ),
         cotacao.dados.bancoOuSeguradora && banco ? TEXTO_DA_BUSCA.banco : null,
+        cotacao.dados.lucros ? null : TEXTO_DO_LUCRO.naoVeioNaBusca,
       ].filter((linha): linha is string => linha !== null)
     : [];
 
@@ -302,6 +350,7 @@ export function CalculadoraAnaliseAcao() {
                   />
                 )}
               </div>
+              {lucro && <GraficoLucro lucro={lucro} />}
             </fieldset>
 
             <fieldset className="grid min-w-0 gap-5">
@@ -317,6 +366,41 @@ export function CalculadoraAnaliseAcao() {
                 }
                 className="sm:max-w-[calc(50%-0.75rem)]"
               />
+            </fieldset>
+
+            {/* a régua do ROE e do DY: vem do Banco Central, dá pra trocar */}
+            <fieldset className="grid min-w-0 gap-5" aria-describedby="aa-regua-intro">
+              <legend className="mb-4 text-xl font-extrabold tracking-tight">{TEXTO_DA_REGUA.legenda}</legend>
+              <p id="aa-regua-intro" className="-mt-2 text-sm text-pretty text-ink-2">
+                {TEXTO_DA_REGUA.intro}
+              </p>
+              <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
+                <CampoDecimal
+                  {...campoDaRegua("cdi")}
+                  label={TEXTO_DA_REGUA.cdi}
+                  sufixo="%"
+                  ajuda={ajudaDoCdi(juros.cdi?.em ?? null, textosDaRegua.cdi !== deHoje.cdi)}
+                />
+                <CampoDecimal
+                  {...campoDaRegua("ipca")}
+                  label={TEXTO_DA_REGUA.ipca}
+                  sufixo="%"
+                  ajuda={ajudaDoIpca(juros.ipca?.em ?? null, textosDaRegua.ipca !== deHoje.ipca)}
+                />
+              </div>
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <p className="text-sm font-bold text-pretty tnum">{linhaDoJuroReal(regua)}</p>
+                {mexeuNaRegua && (deHoje.cdi !== "" || deHoje.ipca !== "") && (
+                  <button
+                    type="button"
+                    onClick={() => setTextosDaRegua(deHoje)}
+                    className={cn(ctaClasses("ghost"), "-my-2 h-11 shrink-0 px-3")}
+                  >
+                    <RotateCcw aria-hidden="true" className="size-4" />
+                    {TEXTO_DA_REGUA.voltar}
+                  </button>
+                )}
+              </div>
             </fieldset>
           </form>
         </div>

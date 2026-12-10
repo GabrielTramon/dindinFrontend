@@ -1,13 +1,14 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { CalculadoraAnaliseAcao } from "@/components/calculadoras/analise-acao/calculadora-analise";
-import { REGUA } from "@/components/calculadoras/analise-acao/nota";
+import { juroReal, REGUA } from "@/components/calculadoras/analise-acao/nota";
 import { FONTE_DA_COTACAO, NOME_DO_PILAR, VEREDITOS } from "@/components/calculadoras/analise-acao/textos";
 import { CtaLink } from "@/components/layout/cta-link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { PageTransition } from "@/components/motion/page-transition";
 import { staggerStyle } from "@/components/motion/stagger";
+import { criarBuscaDeJuros } from "@/lib/juros-bcb";
 
 /*
   /calculadoras/analise-de-acoes — a calculadora aberta, sem conta e sem
@@ -18,7 +19,19 @@ import { staggerStyle } from "@/components/motion/stagger";
   texto da página muda junto. O veredito é sobre os números dos campos
   (digitados ou trazidos pela busca do código), nunca sobre a empresa: o
   dindin não recomenda ação. "Os números da busca" diz de onde eles vêm.
+
+  O CDI e a inflação de 12 meses (a régua do ROE e do DY) são lidos no
+  Banco Central aqui no servidor, e a página é refeita uma vez por dia
+  (`revalidate`). Se o Banco Central falhar numa dessas vezes, em produção a
+  página joga o erro: o Next segue servindo a última versão boa e tenta de
+  novo no próximo acesso. No build e no `next dev`, segue sem os números (os
+  campos ficam vazios e a conta usa a régua fixa), pra não travar nada.
 */
+
+// um dia, em segundos (precisa ser literal: o Next lê no build)
+export const revalidate = 86400;
+
+const buscarJuros = criarBuscaDeJuros();
 
 export const metadata: Metadata = {
   title: "Calculadora de análise de ações",
@@ -30,7 +43,16 @@ export const metadata: Metadata = {
 const { pl, roe, divida, dy, tendencia, veredito } = REGUA;
 const fmt = (n: number) => n.toLocaleString("pt-BR");
 
-export default function CalculadoraAnaliseDeAcoesPage() {
+export default async function CalculadoraAnaliseDeAcoesPage() {
+  const juros = await buscarJuros();
+  const emProducao = process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build";
+  if ((!juros.cdi || !juros.ipca) && emProducao) {
+    // na revalidação, o erro mantém a página de ontem (com os números de ontem) no ar
+    throw new Error("Banco Central sem o CDI ou a inflação: a página fica com a versão anterior.");
+  }
+  const cdi = juros.cdi?.valor ?? null;
+  const real = cdi !== null && juros.ipca ? juroReal(cdi, juros.ipca.valor) : null;
+
   return (
     <>
       <SiteHeader />
@@ -54,7 +76,7 @@ export default function CalculadoraAnaliseDeAcoesPage() {
               </p>
             </header>
 
-            <CalculadoraAnaliseAcao />
+            <CalculadoraAnaliseAcao juros={juros} />
 
             <section aria-labelledby="como-a-nota" className="grid max-w-3xl gap-5 border-t pt-10">
               <h2 id="como-a-nota" className="text-2xl font-extrabold tracking-tight">
@@ -74,17 +96,40 @@ export default function CalculadoraAnaliseDeAcoesPage() {
                 </div>
                 <div className="grid gap-1">
                   <dt className="font-extrabold">{NOME_DO_PILAR.preco}</dt>
-                  <dd className="text-pretty text-ink-2">
-                    P/L entre {pl.ideal.de} e {pl.ideal.ate} leva a nota cheia. Acima de {pl.ideal.ate}, perde 1 ponto
-                    por unidade e zera em {pl.zeraEm}. Abaixo de {pl.ideal.de} leva {pl.abaixoDoIdeal}, com alerta: P/L
-                    muito baixo costuma vir de um lucro que não se repete. Negativo (prejuízo) zera.
+                  <dd className="grid gap-2 text-pretty text-ink-2">
+                    <span>
+                      P/L entre {pl.ideal.de} e {pl.ideal.ate} leva a nota cheia. Acima de {pl.ideal.ate}, perde 1 ponto
+                      por unidade e zera em {pl.zeraEm}. Abaixo de {pl.ideal.de} leva {pl.abaixoDoIdeal}, com alerta: P/L
+                      muito baixo costuma vir de um lucro que não se repete. Negativo (prejuízo) zera.
+                    </span>
+                    <span>
+                      O P/L é uma foto do lucro dos últimos 12 meses. Quando a busca traz o lucro dos anos anteriores, a
+                      nota confere se ele se sustenta: o lucro de agora é comparado com a média dos{" "}
+                      {REGUA.lucro.anosNaMedia} anos fechados antes. Abaixo da média, o P/L vale a mesma proporção (lucro
+                      30% abaixo, P/L valendo 70%), e cada ano de prejuízo nessa média tira a parte dele. Acima da média,
+                      nada sobe. Sem esse histórico (ação dos EUA, ação digitada à mão ou quando a fonte não tem), o P/L
+                      vale como está, e a nota avisa.
+                    </span>
                   </dd>
                 </div>
                 <div className="grid gap-1">
                   <dt className="font-extrabold">{NOME_DO_PILAR.eficiencia}</dt>
-                  <dd className="text-pretty text-ink-2">
-                    ROE de {roe.cheioEm}% ou mais leva a nota cheia; de 0 a {roe.cheioEm}%, a nota sobe junto. Negativo
-                    zera. Acima de {roe.alertaAcima}% vem um alerta: pode ser patrimônio pequeno ou lucro pontual.
+                  <dd className="grid gap-2 text-pretty text-ink-2">
+                    <span>
+                      O ROE é comparado com o CDI, o que a renda fixa paga sem o risco da bolsa. ROE igual ao CDI vale
+                      metade do pilar: a empresa só empata com a renda fixa. Com {roe.premioSobreOCdi} pontos a mais que o
+                      CDI, vale tudo
+                      {cdi !== null && (
+                        <>
+                          {" "}
+                          (hoje, com o CDI em {fmt(cdi)}%: {fmt(cdi)}% vale metade e {fmt(cdi + roe.premioSobreOCdi)}%
+                          vale tudo)
+                        </>
+                      )}
+                      . Negativo zera. Acima de {roe.alertaAcima}% vem um alerta: pode ser patrimônio pequeno ou lucro
+                      pontual.
+                    </span>
+                    <span>Sem o CDI, vale a régua fixa: {roe.cheioEm}% ou mais leva a nota cheia.</span>
                   </dd>
                 </div>
                 <div className="grid gap-1">
@@ -95,8 +140,14 @@ export default function CalculadoraAnaliseDeAcoesPage() {
                       cheia, que cai até zerar em {fmt(divida.zeraEm)}x.
                     </span>
                     <span>
-                      No foco em dividendos, a outra metade é o Dividend Yield: {dy.cheioEm}% ou mais leva tudo, com
-                      alerta acima de {dy.alertaAcima}%. No foco em valorização, é a tendência do preço no período: subir{" "}
+                      No foco em dividendos, a outra metade é o Dividend Yield, comparado com o juro real (o CDI
+                      descontada a inflação dos últimos 12 meses): o dividendo costuma crescer com a inflação, junto com
+                      o lucro, e o CDI não. DY igual ao juro real ou mais leva tudo
+                      {real !== null && real > 0 && <> (hoje, {fmt(Math.round(real * 10) / 10)}%)</>}, com alerta acima de{" "}
+                      {dy.alertaAcima}%. Sem o CDI e a inflação, vale a régua fixa de {dy.cheioEm}%.
+                    </span>
+                    <span>
+                      No foco em valorização, a outra metade é a tendência do preço no período: subir{" "}
                       {tendencia["30d"]}% em 30 dias, {tendencia["3m"]}% em 3 meses ou {tendencia["1a"]}% em 1 ano leva
                       tudo; cair o mesmo tanto zera.
                     </span>
@@ -128,6 +179,14 @@ export default function CalculadoraAnaliseDeAcoesPage() {
                 <li>
                   P/L, ROE e DY são dos últimos 12 meses. A Dívida Líquida/EBITDA é a dívida total menos o caixa,
                   dividida pelo EBITDA.
+                </li>
+                <li>
+                  O lucro de cada ano e o dos últimos 12 meses (a soma dos 4 últimos trimestres) vêm dos balanços que a
+                  empresa publica, quando a fonte tem.
+                </li>
+                <li>
+                  O CDI (ao ano) e a inflação dos últimos 12 meses (IPCA) vêm do Banco Central e são atualizados uma
+                  vez por dia. Eles não dependem da busca: valem também pra quem digita os números.
                 </li>
                 <li>
                   A fonte é a{" "}
