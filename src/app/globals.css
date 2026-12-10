@@ -1395,3 +1395,29 @@ html.theme-fallback *::after {
     transition: none;
   }
 }
+
+/*
+  Lucro e prejuízo nos gráficos do balanço por período (pedido do dono,
+  27/11/2026). É polaridade (de que lado do zero), então duas cores opostas:
+  verde pro lucro, terracota pro prejuízo. NÃO são o primary/warn da página:
+  essa dupla falha no daltonismo (protan/deutan ΔE 6,1 no claro e 4,8 no
+  escuro). Estas passaram no script da skill de dataviz contra o card de cada
+  tema: claro #0b6d32 × #d9774f (daltonismo 11,6 · visão normal 29,1 · as duas
+  ≥ 3:1), escuro #38ab66 × #ab4e2c (11,9 · 26,2 · ≥ 3:1). O lado do zero e o
+  sinal escrito (+R$ / −R$) também dizem qual é: a cor nunca diz sozinha.
+  Cor nova aqui passa pelo validador de novo.
+*/
+:root {
+  --chart-lucro: #0b6d32;
+  --chart-prejuizo: #d9774f;
+}
+
+.dark {
+  --chart-lucro: #38ab66;
+  --chart-prejuizo: #ab4e2c;
+}
+
+@theme inline {
+  --color-chart-lucro: var(--chart-lucro);
+  --color-chart-prejuizo: var(--chart-prejuizo);
+}

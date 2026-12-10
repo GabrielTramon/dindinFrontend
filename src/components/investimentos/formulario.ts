@@ -6,7 +6,9 @@ import {
   lancamentoSchemaDe,
   modoDaClasse,
   subtipoDe,
+  SUBTIPO_SEM_TAXA,
   type ClasseInvestimento,
+  type DiasQueRende,
   type Indexador,
   type Investimento,
   type Lancamento,
@@ -37,10 +39,12 @@ export interface RascunhoInvestimento {
   nome: string;
   subtipo?: string;
   emissor: string;
-  /** renda fixa: como rende; no Tesouro vem do título */
+  /** renda fixa e outros: como rende; no Tesouro vem do título */
   rende?: ComoRende;
   /** a taxa como a pessoa digita, em %: 12,5 (% ao ano), 110 (% do CDI), 6,2 (IPCA + 6,2%) */
   taxaPct?: number;
+  /** em que dias a taxa rende (só vai pra API quando há taxa; o Tesouro é sempre dia útil) */
+  rendeEm: DiasQueRende;
   vencimento: string;
   /* a primeira operação (só ao adicionar) */
   data: string;
@@ -60,15 +64,17 @@ export function rascunhoVazio(classe: ClasseInvestimento, hoje: string): Rascunh
     emissor: "",
     vencimento: "",
     data: hoje,
-    // renda fixa começa no jeito mais comum; o Tesouro espera o título
-    rende: classe === "renda_fixa" ? "cdi" : undefined,
+    // renda fixa começa no jeito mais comum; "outros" no saldo (como sempre foi); o Tesouro espera o título
+    rende: classe === "renda_fixa" ? "cdi" : classe === "outro" ? "saldo" : undefined,
+    // o comum (CDB, LCI, Tesouro); quem rende todo dia marca
+    rendeEm: "uteis",
   };
 }
 
 /** O formulário de edição começa com o que está gravado. */
 export function rascunhoDe(inv: Investimento, hoje: string): RascunhoInvestimento {
   const rende: ComoRende | undefined =
-    inv.classe === "renda_fixa" ? (inv.indexador ?? "saldo") : inv.classe === "tesouro" ? inv.indexador : undefined;
+    inv.classe === "tesouro" ? inv.indexador : temComoRende(inv.classe) ? (inv.indexador ?? "saldo") : undefined;
   return {
     ...rascunhoVazio(inv.classe, hoje),
     codigo: inv.codigo ?? "",
@@ -77,14 +83,20 @@ export function rascunhoDe(inv: Investimento, hoje: string): RascunhoInvestiment
     emissor: inv.emissor ?? "",
     rende,
     taxaPct: inv.taxa === undefined ? undefined : arredondar(inv.taxa * 100, 4),
+    rendeEm: inv.rendeEm ?? "uteis",
     vencimento: inv.vencimento ?? "",
   };
 }
 
-/** O indexador que o rascunho escolheu: o do título (Tesouro), o de "como rende" (renda fixa) ou nenhum. */
+/** A classe pergunta "como rende" (taxa ou saldo)? O Tesouro não: a taxa vem do título. */
+export function temComoRende(classe: ClasseInvestimento): boolean {
+  return classe !== "tesouro" && classeDoCatalogo(classe).indexavel;
+}
+
+/** O indexador que o rascunho escolheu: o do título (Tesouro), o de "como rende" (renda fixa, outros) ou nenhum. */
 export function indexadorDo(r: Pick<RascunhoInvestimento, "classe" | "subtipo" | "rende">): Indexador | undefined {
   if (r.classe === "tesouro") return subtipoDe("tesouro", r.subtipo)?.indexador;
-  if (r.classe === "renda_fixa" && r.rende !== undefined && r.rende !== "saldo" && r.subtipo !== "poupanca") return r.rende;
+  if (temComoRende(r.classe) && r.rende !== undefined && r.rende !== "saldo" && r.subtipo !== SUBTIPO_SEM_TAXA) return r.rende;
   return undefined;
 }
 
@@ -100,6 +112,8 @@ function dadosDo(r: RascunhoInvestimento) {
     emissor: r.classe === "renda_fixa" ? r.emissor : undefined,
     indexador,
     taxa: indexador !== undefined && r.taxaPct !== undefined ? arredondar(r.taxaPct / 100, 6) : undefined,
+    // a pergunta só existe com taxa; o Tesouro rende sempre em dia útil e não pergunta
+    rendeEm: indexador !== undefined && r.classe !== "tesouro" ? r.rendeEm : undefined,
     vencimento: c.indexavel && r.vencimento !== "" ? r.vencimento : undefined,
   };
 }
@@ -162,6 +176,7 @@ export function montarAlteracao(r: RascunhoInvestimento): Montado<AlteracaoInves
       emissor: d.emissor ?? null,
       indexador: d.indexador ?? null,
       taxa: d.taxa ?? null,
+      rendeEm: d.rendeEm ?? null,
       vencimento: d.vencimento ?? null,
     },
   };

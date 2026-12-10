@@ -213,6 +213,8 @@ function Detalhe({
   const operacoes = emOrdem(inv.lancamentos).reverse();
   const cotacoes = [...inv.cotacoes].sort((x, y) => (x.data < y.data ? 1 : -1));
   const rentabilidade = textoDaRentabilidade(inv);
+  // o valor de hoje corre pela taxa (sozinho), desde a aplicação ou desde o último saldo
+  const correPelaTaxa = !a.encerrado && inv.indexador !== undefined && a.semIndice === null && (a.fonte === "taxa" || a.fonte === "saldo");
   const [apagando, setApagando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -250,6 +252,11 @@ function Detalhe({
         <p className="text-sm text-ink-2">
           {a.encerrado ? "É o resultado: o que entrou menos o que saiu, com os proventos." : `Pelo ${textoDaFonte(a)}.`}
         </p>
+        {correPelaTaxa && (
+          <p className="text-sm text-pretty text-muted-foreground">
+            Atualiza sozinho {inv.rendeEm === "corridos" ? "todo dia" : "a cada dia útil"}, pela taxa: não precisa informar o saldo.
+          </p>
+        )}
       </div>
 
       {precisaAtualizar(a) && (
@@ -280,7 +287,9 @@ function Detalhe({
           </>
         ) : (
           <>
-            {rentabilidade && <Dado rotulo="Rende" valor={rentabilidade} />}
+            {rentabilidade && (
+              <Dado rotulo="Rende" valor={rentabilidade} nota={inv.rendeEm === "corridos" ? undefined : "em dias úteis"} />
+            )}
             {inv.vencimento && <Dado rotulo="Vence em" valor={formatarData(inv.vencimento)} />}
             {inv.emissor && <Dado rotulo="Emissor" valor={inv.emissor} />}
           </>

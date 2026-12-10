@@ -33,7 +33,7 @@ export function verboAdicionar(classe: ClasseInvestimento): string {
 }
 
 /** a ordem dos campos na tela, pra achar o primeiro com erro */
-const ORDEM_DOS_CAMPOS = ["codigo", "nome", "subtipo", "emissor", "rende", "taxaPct", "vencimento", "data", "quantidade", "preco", "custos", "valor", "hoje"];
+const ORDEM_DOS_CAMPOS = ["codigo", "nome", "subtipo", "emissor", "rende", "taxaPct", "vencimento", "rendeEm", "data", "quantidade", "preco", "custos", "valor", "hoje"];
 
 export function focarPrimeiroErro(prefixo: string, erros: Erros) {
   const campo = ORDEM_DOS_CAMPOS.find((c) => erros[c]);

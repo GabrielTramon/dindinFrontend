@@ -1,9 +1,11 @@
 import {
   CLASSES_INVESTIMENTO,
+  DIAS_QUE_RENDE,
   INDEXADORES,
   TIPOS_LANCAMENTO,
   type ClasseInvestimento,
   type Cotacao,
+  type DiasQueRende,
   type Indexador,
   type Indices,
   type Investimento,
@@ -46,6 +48,8 @@ interface InvestimentoApi {
   emissor: string | null;
   indexador: Indexador | null;
   taxa: number | null;
+  /** ausente numa API de antes do campo (27/11/2026): vale como null (dias úteis) */
+  rendeEm?: DiasQueRende | null;
   vencimento: string | null;
   lancamentos: LancamentoApi[];
   cotacoes: Cotacao[];
@@ -85,6 +89,7 @@ function ehInvestimentoApi(v: unknown): v is InvestimentoApi {
     texto(v.emissor) &&
     (v.indexador === null || (INDEXADORES as readonly unknown[]).includes(v.indexador)) &&
     numero(v.taxa) &&
+    (v.rendeEm === undefined || v.rendeEm === null || (DIAS_QUE_RENDE as readonly unknown[]).includes(v.rendeEm)) &&
     (v.vencimento === null || (typeof v.vencimento === "string" && RE_DATA.test(v.vencimento))) &&
     Array.isArray(v.lancamentos) &&
     v.lancamentos.every(ehLancamentoApi) &&
@@ -117,6 +122,7 @@ export function paraDominio(api: InvestimentoApi): Investimento {
     emissor: opcional(api.emissor),
     indexador: opcional(api.indexador),
     taxa: opcional(api.taxa),
+    rendeEm: opcional(api.rendeEm ?? null),
     vencimento: opcional(api.vencimento),
     lancamentos: api.lancamentos.map(
       (l): Lancamento =>
@@ -145,6 +151,7 @@ export interface DadosInvestimentoEnvio {
   emissor?: string;
   indexador?: Indexador;
   taxa?: number;
+  rendeEm?: DiasQueRende;
   vencimento?: string;
 }
 

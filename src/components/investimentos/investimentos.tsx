@@ -19,6 +19,7 @@ import {
 import type { SessaoApi } from "@/lib/api";
 import { consumirEntrada, sair, salvarSessao, useSessao, type Sessao } from "@/lib/sessao";
 import { cn } from "@/lib/utils";
+import { BalancoDoPeriodo } from "./balanco-do-periodo";
 import { BarraDeFiltros } from "./barra-filtros";
 import { DrawerAdicionar, fraseDeAdicionado } from "./drawer-adicionar";
 import { DrawerInvestimento } from "./drawer-investimento";
@@ -363,6 +364,8 @@ function Carteira({ sessao, onSessaoVencida }: { sessao: Sessao; onSessaoVencida
             )}
           </section>
         </div>
+
+        <BalancoDoPeriodo investimentos={filtrados} evolucao={evolucao} indices={indices} hoje={hoje} onAbrir={setAbertoId} />
 
         {evolucao.length >= 2 && janela.meses.length > 0 && (
           <section aria-labelledby="mes-a-mes" className="grid gap-4">

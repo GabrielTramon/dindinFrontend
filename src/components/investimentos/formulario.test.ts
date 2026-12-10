@@ -57,10 +57,33 @@ describe("adicionar um investimento", () => {
     });
   });
 
+  it("conta que rende 100% do CDI todo dia: a resposta dos dias vai junto", () => {
+    const r = { ...rascunhoVazio("renda_fixa", hoje), subtipo: "conta", taxaPct: 100, rendeEm: "corridos" as const, valor: 800 };
+    const montado = montarNovo(r, hoje);
+    expect(montado.ok && montado.valor).toMatchObject({ subtipo: "conta", indexador: "cdi", taxa: 1, rendeEm: "corridos" });
+    // quem não mexe na pergunta fica com dia útil
+    const padrao = montarNovo({ ...r, rendeEm: rascunhoVazio("renda_fixa", hoje).rendeEm }, hoje);
+    expect(padrao.ok && padrao.valor.rendeEm).toBe("uteis");
+  });
+
+  it("outros começa no saldo (como antes) e não manda os dias sem taxa", () => {
+    const r = { ...rascunhoVazio("outro", hoje), nome: "Dinheiro guardado", valor: 300 };
+    expect(r.rende).toBe("saldo");
+    const montado = montarNovo(r, hoje);
+    expect(montado.ok && montado.valor).toEqual({
+      classe: "outro",
+      nome: "Dinheiro guardado",
+      lancamento: { tipo: "compra", data: hoje, valor: 300 },
+      cotacao: undefined,
+    });
+  });
+
   it("Tesouro IPCA+: o indexador vem do título", () => {
     const r = { ...rascunhoVazio("tesouro", hoje), subtipo: "ipca", taxaPct: 6.21, vencimento: "2035-05-15", valor: 500 };
     const montado = montarNovo(r, hoje);
     expect(montado.ok && montado.valor).toMatchObject({ indexador: "ipca", taxa: 0.0621, vencimento: "2035-05-15" });
+    // o Tesouro não pergunta os dias: é sempre dia útil
+    expect(montado.ok && montado.valor.rendeEm).toBeUndefined();
   });
 
   it("data depois de hoje e preço de hoje zerado são recusados no campo", () => {
@@ -95,8 +118,22 @@ describe("editar", () => {
     const r = { ...rascunhoDe(cdb, hoje), emissor: "", vencimento: "" };
     expect(montarAlteracao(r)).toEqual({
       ok: true,
-      valor: { codigo: null, nome: null, subtipo: "cdb", emissor: null, indexador: "ipca", taxa: 0.0621, vencimento: null },
+      valor: { codigo: null, nome: null, subtipo: "cdb", emissor: null, indexador: "ipca", taxa: 0.0621, rendeEm: "uteis", vencimento: null },
     });
+  });
+
+  it("em que dias rende: começa com o gravado (dia útil quando não há), e sem taxa vai null", () => {
+    expect(rascunhoDe(cdb, hoje).rendeEm).toBe("uteis");
+    expect(rascunhoDe({ ...cdb, rendeEm: "corridos" }, hoje).rendeEm).toBe("corridos");
+    const semTaxa = { ...rascunhoDe({ ...cdb, rendeEm: "corridos" }, hoje), rende: "saldo" as const };
+    expect(montarAlteracao(semTaxa)).toMatchObject({ ok: true, valor: { indexador: null, taxa: null, rendeEm: null } });
+  });
+
+  it("outros com saldo continua no saldo; com taxa, entra a taxa e os dias", () => {
+    const outro: Investimento = { id: "i2", classe: "outro", nome: "Dinheiro na conta", lancamentos: [], cotacoes: [] };
+    expect(rascunhoDe(outro, hoje)).toMatchObject({ rende: "saldo", rendeEm: "uteis" });
+    const comTaxa = { ...rascunhoDe(outro, hoje), rende: "cdi" as const, taxaPct: 100, rendeEm: "corridos" as const };
+    expect(montarAlteracao(comTaxa)).toMatchObject({ ok: true, valor: { indexador: "cdi", taxa: 1, rendeEm: "corridos" } });
   });
 });
 

@@ -7,11 +7,12 @@ import {
   SUBTIPO_SEM_TAXA,
   classeDoCatalogo,
   formatarPreco,
+  type DiasQueRende,
   type Indexador,
 } from "@/domain";
 import { formatBRL } from "@/lib/format";
 import { BlocoDoFormulario, CampoData, CampoDecimal, CampoDinheiro, CampoTexto } from "./campos";
-import { indexadorDo, totalDigitado, type ComoRende, type Erros, type RascunhoInvestimento } from "./formulario";
+import { indexadorDo, temComoRende, totalDigitado, type ComoRende, type Erros, type RascunhoInvestimento } from "./formulario";
 
 /*
   Os campos de um investimento, conforme o tipo. Serve pra adicionar (com a
@@ -29,6 +30,26 @@ const COMO_RENDE: readonly { value: ComoRende; label: string }[] = [
   { value: "selic", label: "Selic +" },
   { value: "saldo", label: "Vou informar o saldo" },
 ];
+
+/* "Em que dias rende?" (pedido do dono, 27/11/2026). Dia útil vem marcado: é o
+   jeito do CDB, da LCI e do Tesouro. Quem rende todo dia marca o outro. */
+const DIAS: readonly { value: DiasQueRende; label: string }[] = [
+  { value: "uteis", label: "Só em dia útil" },
+  { value: "corridos", label: "Todo dia, até fim de semana" },
+];
+
+const DICA_DOS_DIAS: Record<DiasQueRende, string> = {
+  uteis: "Segunda a sexta, sem feriado. É o comum em CDB, LCI, LCA e Tesouro.",
+  corridos: "Rende no sábado, no domingo e no feriado também. No ano, dá praticamente o mesmo; muda o dia em que cresce.",
+};
+
+/** a frase que diz que ninguém precisa digitar o saldo: a taxa (e o índice oficial) faz a conta */
+const ATUALIZA_SOZINHO: Record<Indexador, string> = {
+  prefixado: "O valor se atualiza sozinho, pela taxa. Você não precisa informar o saldo.",
+  cdi: "O valor se atualiza sozinho, pelo CDI oficial do Banco Central. Você não precisa informar o saldo.",
+  selic: "O valor se atualiza sozinho, pela Selic oficial do Banco Central. Você não precisa informar o saldo.",
+  ipca: "O valor se atualiza sozinho, pelo IPCA oficial do Banco Central. Você não precisa informar o saldo.",
+};
 
 interface Props {
   /** prefixo dos ids dos campos ("novo", "editar") — o foco do primeiro erro usa `${prefixo}-${campo}` */
@@ -151,7 +172,7 @@ export function FormInvestimento({ prefixo, rascunho, mudar, erros, hoje, comOpe
 
       {c.indexavel && !poupanca && (
         <BlocoDoFormulario titulo="Como rende">
-          {rascunho.classe === "renda_fixa" && (
+          {temComoRende(rascunho.classe) && (
             <div className="grid gap-2">
               <ChipsRadio
                 name={id("rende")}
@@ -184,7 +205,32 @@ export function FormInvestimento({ prefixo, rascunho, mudar, erros, hoje, comOpe
               />
             </div>
           )}
-          {rascunho.classe === "renda_fixa" && rascunho.rende === "saldo" && (
+          {indexador !== undefined && rascunho.classe !== "tesouro" && (
+            <div className="grid gap-2">
+              <p id={id("rendeEm-rotulo")} className="eyebrow">
+                Em que dias rende?
+              </p>
+              <ChipsRadio
+                name={id("rendeEm")}
+                label="Em que dias rende?"
+                options={DIAS}
+                value={rascunho.rendeEm}
+                onChange={(v) => mudar({ rendeEm: v })}
+                invalid={Boolean(erros.rendeEm)}
+                describedBy={id("rendeEm-msg")}
+              />
+              <p id={id("rendeEm-msg")} className={erros.rendeEm ? "text-sm font-semibold text-warn" : "text-sm text-pretty text-muted-foreground"}>
+                {erros.rendeEm ?? DICA_DOS_DIAS[rascunho.rendeEm]}
+              </p>
+            </div>
+          )}
+          {indexador !== undefined && (
+            <p className="rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-pretty text-accent-foreground">
+              {ATUALIZA_SOZINHO[indexador]}
+              {rascunho.classe === "tesouro" && " Título do Tesouro rende nos dias úteis."}
+            </p>
+          )}
+          {temComoRende(rascunho.classe) && rascunho.rende === "saldo" && (
             <p className="text-sm text-pretty text-muted-foreground">
               Sem a taxa, o valor de hoje é o saldo que você informar (do extrato ou do app do banco).
             </p>

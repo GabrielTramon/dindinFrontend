@@ -179,11 +179,13 @@ export {
   CASAS_PRECO,
   CATALOGO_CLASSES,
   CLASSES_INVESTIMENTO,
+  DIAS_QUE_RENDE,
   INDEXADORES,
   LIMITES_TAXA,
   MAX_COTACOES,
   MAX_INVESTIMENTOS,
   MAX_LANCAMENTOS,
+  NOME_DIAS_QUE_RENDE,
   NOME_INDEXADOR,
   NOME_LANCAMENTO,
   SUBTIPOS,
@@ -212,6 +214,7 @@ export type {
   Cotacao,
   DadosInvestimento,
   DadosLancamento,
+  DiasQueRende,
   Indexador,
   Investimento,
   Lancamento,
@@ -223,6 +226,7 @@ export type {
 } from "./investimentos";
 export {
   avaliarInvestimento,
+  balancoDoPeriodo,
   evolucaoDaCarteira,
   inicioDosIndices,
   maioresPosicoes,
@@ -231,10 +235,12 @@ export {
 } from "./carteira";
 export type {
   AvaliacaoInvestimento,
+  BalancoDoPeriodo,
   FatiaCarteira,
   FonteDoValor,
   Indices,
   MesDaCarteira,
   PontoIndice,
+  ResultadoNoPeriodo,
   ResumoCarteira,
 } from "./carteira";
